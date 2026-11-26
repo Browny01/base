@@ -104,10 +104,11 @@
   --z-sticky: 10;
   --z-sidebar-peek: 40;
   --z-resize: 50;
-  --z-dropdown: 100;
-  --z-popover: 110;
   --z-dialog: 200;
   --z-palette: 210;
+  /* Menus and popovers open from inside dialogs, so they stack above them. */
+  --z-dropdown: 220;
+  --z-popover: 230;
   --z-toast: 300;
   --z-tooltip: 400;
 

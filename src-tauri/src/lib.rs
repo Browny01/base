@@ -13,6 +13,21 @@ type DbState = Mutex<Option<Db>>;
 
 /// Set when `base --capture` launched the app before the UI was listening.
 static PENDING_CAPTURE: AtomicBool = AtomicBool::new(false);
+/// Closing the main window hides it to the tray so reminders keep firing.
+static KEEP_RUNNING: AtomicBool = AtomicBool::new(true);
+
+#[tauri::command]
+fn set_background_mode(enabled: bool) {
+    KEEP_RUNNING.store(enabled, Ordering::SeqCst);
+}
+
+fn show_main(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
 const CAPTURE_EVENT: &str = "base://capture";
 
 fn with_db<T>(state: &State<DbState>, f: impl FnOnce(&mut Db) -> Result<T, String>) -> Result<T, String> {
@@ -237,6 +252,38 @@ pub fn run() {
             }
             #[cfg(desktop)]
             {
+                use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+                use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
+                let open = MenuItem::with_id(app, "open", "Open Base", true, None::<&str>)?;
+                let capture = MenuItem::with_id(app, "capture", "Quick capture", true, None::<&str>)?;
+                let quit = MenuItem::with_id(app, "quit", "Quit Base", true, None::<&str>)?;
+                let menu = Menu::with_items(app, &[&open, &capture, &PredefinedMenuItem::separator(app)?, &quit])?;
+                let mut tray = TrayIconBuilder::with_id("base")
+                    .tooltip("Base")
+                    .menu(&menu)
+                    .show_menu_on_left_click(false)
+                    .on_menu_event(|app, event| match event.id().as_ref() {
+                        "open" => show_main(app),
+                        "capture" => request_capture(app),
+                        "quit" => app.exit(0),
+                        _ => {}
+                    })
+                    .on_tray_icon_event(|tray, event| {
+                        if let TrayIconEvent::Click { button: MouseButton::Left, .. } = event {
+                            show_main(tray.app_handle());
+                        }
+                    });
+                if let Some(icon) = app.default_window_icon() {
+                    tray = tray.icon(icon.clone());
+                }
+                // A missing tray (some Linux desktops) must not stop the app.
+                if let Err(e) = tray.build(app) {
+                    eprintln!("[base] tray unavailable: {e}");
+                    KEEP_RUNNING.store(false, Ordering::SeqCst);
+                }
+            }
+            #[cfg(desktop)]
+            {
                 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
                 let capture = Shortcut::new(Some(Modifiers::SUPER | Modifiers::SHIFT), Code::Space);
                 app.handle().plugin(
@@ -254,6 +301,14 @@ pub fn run() {
                 }
             }
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" && KEEP_RUNNING.load(Ordering::SeqCst) {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
         })
         .manage::<DbState>(Mutex::new(None))
         .invoke_handler(tauri::generate_handler![
@@ -280,7 +335,8 @@ pub fn run() {
             os_notify,
             capture_done,
             db_read_cache,
-            db_write_cache
+            db_write_cache,
+            set_background_mode
         ])
         .run(tauri::generate_context!())
         .expect("error while running Base");

@@ -38,6 +38,7 @@ if (isCaptureWindow) {
     startSearchIndex();
     startReminders();
     watchCacheWrites();
+    void import("./modules/calendar/CalendarsPanel").then((m) => m.startCalendarSync());
     if (isTauri()) void listenForDesktopEvents();
     scheduleAutoBackup();
     performance.mark("base:data-ready");
@@ -51,6 +52,9 @@ if (isCaptureWindow) {
 }
 
 async function listenForDesktopEvents() {
+  const { invoke } = await import("@tauri-apps/api/core");
+  const { useUi } = await import("./state/ui");
+  await invoke("set_background_mode", { enabled: useUi.getState().runInBackground }).catch(() => {});
   const { listen } = await import("@tauri-apps/api/event");
   const { openCapture } = await import("./app/actions");
   // Fallback when the capture window can't be created.

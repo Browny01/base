@@ -44,6 +44,18 @@ Recurrence { freq: daily|weekly|monthly|yearly, interval, byWeekday?, from: due|
 Workspace += home?: { preset, widgets: [{ id, type, span }] }
 ```
 
+Phase 3 completion (schema v5):
+
+```ts
+Area      { …common, name, color, parentId, sortKey }
+ExternalCalendar { …common, name, color, url, visible, lastSyncedAt, lastError }   // ICS subscription
+Project   += areaId?
+CalendarEvent += calendarId?, externalUid?, exdates?, seriesId?, originalDate?
+Recurrence += until?, count?
+TimeEntry += plannedMin?          // focus session length
+Relation.kind += "blocks"         // from blocks to
+```
+
 New document nodes: `columns`/`column`, `inlineMath`/`blockMath { latex }`, `bookmark { url, title, description, siteName, image, favicon, status }`, `youtube { videoId, start, title, thumb, url }`, `syncedBlock { blockId }`.
 
 Page documents: custom node `wikiLink { pageId, label }` (label is a snapshot for search/export; the UI shows the live title), `callout { tone }`, `image { src: "attachment:<sha256>" }`.

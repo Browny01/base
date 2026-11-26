@@ -36,6 +36,7 @@ const HANDLERS: Record<string, () => void> = {
   "go-calendar": () => navigate({ kind: "calendar" }),
   "go-projects": () => navigate({ kind: "projects" }),
   "go-graph": () => navigate({ kind: "graph" }),
+  "go-planner": () => navigate({ kind: "planner" }),
   back: goBack,
   forward: goForward,
   sidebar: toggleSidebar,

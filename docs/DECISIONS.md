@@ -52,4 +52,16 @@ Short ADRs. Newest last. Change a decision by adding a new entry that supersedes
 
 **D-026 · Home layout is stored on the workspace record**, so each workspace has its own dashboard and it travels with backups.
 
+**D-027 · Calendar overlays via ICS, not provider APIs.** Read-only ICS subscriptions cover Google, Outlook and iCloud without OAuth apps or stored credentials. Two-way sync is Phase 7.
+
+**D-028 · Occurrence edits use exception dates + split series.** "This event" adds an EXDATE to the series and creates a standalone event (`seriesId`, `originalDate`); "this and following" ends the series (`until`) and starts a new one. Maps directly onto RFC 5545 for export.
+
+**D-029 · Planner capacity = estimates vs free working minutes.** Free time is working hours minus merged timed events (task time blocks excluded, they are the plan). Unestimated tasks count as 30 minutes and are flagged, so the number is never silently optimistic.
+
+**D-030 · Dependencies are relations (`kind: blocks`).** Same engine as links and tags; a cached index answers "blocked by" per row; cycles are refused on creation.
+
+**D-031 · Menus and popovers stack above dialogs.** `--z-dropdown`/`--z-popover` sit above `--z-dialog` because menus open from inside dialogs (Repeat picker, tags).
+
+**D-032 · Desktop keeps running in the tray by default** so reminders, focus timers and calendar refresh work with the window closed; one setting turns it off.
+
 **D-013 · Example workspaces are not seeded.** First run creates one "Personal" workspace with a welcome page and three starter tasks. Business workspaces (Systemly, Bridge, …) are created by the user.

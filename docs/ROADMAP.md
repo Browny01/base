@@ -24,7 +24,9 @@ Daily notes · aliases · global and local graph · orphans view · templates (b
 
 Projects (status, priority, dates, brief, milestones, progress roll-up, tasks by milestone, documents, timeline) · subtasks · recurring tasks · reminders · calendar (day/week/month, drag to create/move/resize, recurring events, all-day) · time blocking by dragging tasks onto the calendar · time tracking (timer, totals per task/project) · customisable Home (10 widgets, 4 presets, per-workspace layout).
 
-Deferred from Phase 3: areas (Account → Workspace → Area hierarchy), editing a single occurrence of a recurring event, external calendars (Google/ICS/CalDAV → Phase 7), reminders while Base is closed, drag-to-reorder widgets (move up/down for now).
+Completed in the Phase 3 follow-up: areas (Workspace → Area → Project), roadmap across projects, portfolio across workspaces, project activity · task start dates, dependencies, Eisenhower matrix, multi-select batch editing · edit/delete one occurrence, this-and-following, or the whole series · ICS import/export and read-only ICS subscriptions (Google "secret iCal address", Outlook, iCloud) with per-calendar show/hide · Planner: day plan with workload vs free time, week plan with drag between days, year overview, focus sessions, end-of-day shutdown · drag-to-reorder Home widgets, Focus widget · desktop tray so reminders fire with the window closed.
+
+Still outside Phase 3 (by design): two-way Google Calendar/CalDAV sync (needs OAuth app registration / credentials → Phase 7), task assignment to people (needs People, Phase 6), reminders in the *browser* build while the tab is closed (needs a push server), task templates beyond page templates.
 
 ## Phase 4 — Personal OS
 

@@ -11,6 +11,7 @@ use std::path::Path;
 
 const TABLES: &[&str] = &[
     "tasks", "pages", "captures", "relations", "tags", "projects", "milestones", "events", "timeEntries", "syncedBlocks",
+    "areas", "calendars",
 ];
 
 /// Ordered, append-only migrations. Index + 1 is the schema version.
@@ -133,6 +134,23 @@ const MIGRATIONS: &[&str] = &[
         workspace_id TEXT PRIMARY KEY,
         json TEXT NOT NULL
      );",
+    // v5: areas and overlay calendars
+    "CREATE TABLE areas (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX areas_workspace ON areas(workspace_id);
+     CREATE TABLE calendars (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX calendars_workspace ON calendars(workspace_id);",
 ];
 
 pub struct Db {
@@ -417,7 +435,7 @@ mod tests {
     #[test]
     fn v3_tables_and_page_versions() {
         let mut db = Db::open_in_memory().unwrap();
-        for t in ["projects", "milestones", "events", "timeEntries", "syncedBlocks"] {
+        for t in ["projects", "milestones", "events", "timeEntries", "syncedBlocks", "areas", "calendars"] {
             db.put_many(t, &[task(&format!("{t}1"), "w")]).unwrap();
             assert_eq!(db.count(t, "w").unwrap(), 1, "{t}");
         }

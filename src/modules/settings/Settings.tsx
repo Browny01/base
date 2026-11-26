@@ -12,6 +12,7 @@ import {
 import type { BackupMeta } from "@/domain/types";
 import { formatRelativeTime } from "@/domain/dates";
 import { MODULES } from "@/app/modules";
+import { isTauri } from "@/data/tauri";
 import { SHORTCUTS } from "@/app/shortcuts";
 import { downloadExport, openShortcuts } from "@/app/actions";
 import { PaneBody, PaneHeader } from "@/app/shell/Pane";
@@ -21,6 +22,7 @@ const SECTIONS = [
   { id: "appearance", label: "Appearance" },
   { id: "workspaces", label: "Workspaces" },
   { id: "sidebar", label: "Sidebar" },
+  { id: "planning", label: "Planning" },
   { id: "keyboard", label: "Keyboard" },
   { id: "data", label: "Data & storage" },
   { id: "about", label: "About" },
@@ -114,6 +116,49 @@ function Workspaces() {
             </Button>
           </div>
         </div>
+      </div>
+    </>
+  );
+}
+
+const toTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+const fromTime = (s: string) => {
+  const [h, m] = s.split(":").map(Number);
+  return (h ?? 0) * 60 + (m ?? 0);
+};
+const WEEKDAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function PlanningSettings() {
+  const wh = useUi((s) => s.workHours);
+  const bg = useUi((s) => s.runInBackground);
+  const set = (patch: Partial<typeof wh>) => useUi.setState({ workHours: { ...wh, ...patch } });
+  return (
+    <>
+      <h2 className="settings-h">Planning</h2>
+      <p className="settings-intro">The Planner compares estimated work with the free time left in these hours after your meetings.</p>
+      <div className="settings-group">
+        <Row label="Working hours">
+          <input type="time" className="input" style={{ width: 110 }} value={toTime(wh.start)} onChange={(e) => set({ start: fromTime(e.target.value) })} aria-label="Start of working day" />
+          <span className="faint">–</span>
+          <input type="time" className="input" style={{ width: 110 }} value={toTime(wh.end)} onChange={(e) => set({ end: fromTime(e.target.value) })} aria-label="End of working day" />
+        </Row>
+        {isTauri() && (
+          <Row label="Keep running in the background" description="Closing the window hides Base to the tray, so reminders and focus timers still fire. Quit from the tray menu.">
+            <Switch checked={bg} label="Keep running in the background" onChange={(v) => {
+              useUi.setState({ runInBackground: v });
+              void import("@tauri-apps/api/core").then((c) => c.invoke("set_background_mode", { enabled: v }));
+            }} />
+          </Row>
+        )}
+        <Row label="Working days">
+          <div className="segmented" role="group" aria-label="Working days">
+            {[1, 2, 3, 4, 5, 6, 0].map((d) => (
+              <button key={d} type="button" aria-pressed={wh.days.includes(d)} onClick={() => set({ days: wh.days.includes(d) ? wh.days.filter((x) => x !== d) : [...wh.days, d] })}>
+                {WEEKDAY_NAMES[d]}
+              </button>
+            ))}
+          </div>
+        </Row>
       </div>
     </>
   );
@@ -299,6 +344,7 @@ export default function SettingsView({ section = "appearance", scrollKey }: { se
     appearance: <Appearance />,
     workspaces: <Workspaces />,
     sidebar: <SidebarSettings />,
+    planning: <PlanningSettings />,
     keyboard: <Keyboard />,
     data: <DataSettings />,
     about: <About />,

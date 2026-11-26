@@ -54,13 +54,34 @@ export function nextOccurrence(rule: Recurrence, anchor: LocalDate, after: Local
   }
 }
 
-/** Occurrence dates in [from, to] for a series starting at `anchor`. */
-export function occurrencesBetween(rule: Recurrence, anchor: LocalDate, from: LocalDate, to: LocalDate, limit = 500): LocalDate[] {
+/**
+ * Occurrence dates in [from, to] for a series starting at `anchor`, honouring
+ * `until`, `count` and removed dates.
+ */
+export function occurrencesBetween(
+  rule: Recurrence,
+  anchor: LocalDate,
+  from: LocalDate,
+  to: LocalDate,
+  limit = 500,
+  exdates: readonly LocalDate[] = [],
+): LocalDate[] {
   const out: LocalDate[] = [];
+  const end = rule.until && rule.until < to ? rule.until : to;
+  const skip = new Set(exdates);
+  if (rule.count) {
+    // Counted series must be walked from the start.
+    let cur = anchor;
+    for (let n = 0; n < rule.count && cur <= end && out.length < limit; n++) {
+      if (cur >= from && !skip.has(cur)) out.push(cur);
+      cur = nextOccurrence(rule, anchor, cur);
+    }
+    return out;
+  }
   let cur = anchor >= from ? anchor : nextOccurrence(rule, anchor, addDays(from, -1));
   if (cur < anchor) cur = anchor;
-  while (cur <= to && out.length < limit) {
-    if (cur >= from) out.push(cur);
+  while (cur <= end && out.length < limit) {
+    if (cur >= from && !skip.has(cur)) out.push(cur);
     cur = nextOccurrence(rule, anchor, cur);
   }
   return out;
@@ -88,5 +109,7 @@ export function describeRecurrence(rule: Recurrence | null | undefined): string 
       s = n === 1 ? "Yearly" : every("year");
       break;
   }
+  if (rule.until) s += ` until ${rule.until}`;
+  else if (rule.count) s += `, ${rule.count} times`;
   return rule.from === "completion" ? `${s} after completion` : s;
 }

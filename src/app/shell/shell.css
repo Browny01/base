@@ -494,3 +494,4 @@ button.crumb:hover { color: var(--fg); background: var(--bg-hover); }
 :root[data-window="capture"] body { background: var(--bg-overlay); }
 .capture-window { height: 100vh; display: flex; flex-direction: column; background: var(--bg-overlay); box-shadow: inset 0 0 0 1px var(--border); overflow: hidden; }
 .capture-window .capture-text { flex: 1; }
+.dep-matches { margin: 2px 0 4px; padding: 2px; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--border); }

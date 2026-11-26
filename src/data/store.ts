@@ -1,8 +1,9 @@
 import { create } from "zustand";
 import type {
-  Activity, BackupMeta, CalendarEvent, Capture, CaptureKind, DocNode, EntityType, HomeWidget, Id, Milestone, Page, PageVersion, Project,
-  Relation, SyncedBlock, Tag, Task, TableMap, TableName, TimeEntry, Workspace,
+  Activity, Area, BackupMeta, CalendarEvent, Capture, CaptureKind, DocNode, EntityType, ExternalCalendar, HomeWidget, Id, Milestone, Page,
+  PageVersion, Project, Relation, SyncedBlock, Tag, Task, TableMap, TableName, TimeEntry, Workspace,
 } from "@/domain/types";
+import { exportIcs, parseIcs, type IcsParseResult } from "@/domain/ics";
 import { TABLES } from "@/domain/types";
 import { newId } from "@/domain/ids";
 import { today } from "@/domain/dates";
@@ -951,9 +952,10 @@ export async function exportWorkspaceJson(): Promise<string> {
 const REF_FIELDS: Partial<Record<TableName, string[]>> = {
   tasks: ["parentId", "projectId", "milestoneId"],
   pages: ["parentId", "projectId"],
-  projects: ["briefPageId"],
+  projects: ["briefPageId", "areaId"],
   milestones: ["projectId"],
-  events: ["taskId"],
+  events: ["taskId", "calendarId", "seriesId"],
+  areas: ["parentId"],
   timeEntries: ["taskId", "projectId"],
   relations: ["fromId", "toId"],
 };
@@ -1265,4 +1267,286 @@ export function subtaskStats(): Map<Id, { total: number; done: number }> {
   }
   subtaskCache = { version: versions.tasks, map };
   return map;
+}
+
+// ---------------------------------------------------------------------------
+// Recurring events: edit or delete one occurrence, this-and-following, or all
+
+export type OccurrenceScope = "this" | "following" | "all";
+
+/**
+ * Applies a change to one occurrence of a recurring event.
+ * - this: the date is excluded from the series and a standalone copy carries the change
+ * - following: the series ends the day before; a new series starts from this date with the change
+ * - all: the series itself is patched (time changes shift every occurrence)
+ */
+export function editOccurrence(ev: CalendarEvent, date: LocalDateStr, patch: Partial<CalendarEvent>, scope: OccurrenceScope, occurrenceStart: number) {
+  const now = Date.now();
+  if (!ev.recurrence || scope === "all") {
+    patchRecord("events", ev.id, patch, "Edit event");
+    return;
+  }
+  const duration = ev.end - ev.start;
+  const base: CalendarEvent = {
+    ...ev,
+    id: newId(now),
+    createdAt: now,
+    updatedAt: now,
+    start: occurrenceStart,
+    end: occurrenceStart + duration,
+    date: ev.allDay ? date : null,
+    endDate: ev.allDay ? addDays(date, Math.round(((ev.endDate ? parseLocalDate(ev.endDate).getTime() : 0) - (ev.date ? parseLocalDate(ev.date).getTime() : 0)) / 86_400_000)) : null,
+    externalUid: null,
+    exdates: [],
+  };
+  if (scope === "this") {
+    const single: CalendarEvent = { ...base, recurrence: null, seriesId: ev.id, originalDate: date, ...patch };
+    commit("Edit occurrence", [
+      { table: "events", before: ev, after: { ...ev, exdates: [...(ev.exdates ?? []), date], updatedAt: now } },
+      { table: "events", before: null, after: single },
+    ]);
+  } else {
+    const series: CalendarEvent = { ...base, recurrence: { ...ev.recurrence, count: null }, seriesId: null, originalDate: null, ...patch };
+    commit("Edit following occurrences", [
+      { table: "events", before: ev, after: { ...ev, recurrence: { ...ev.recurrence, until: addDays(date, -1), count: null }, updatedAt: now } },
+      { table: "events", before: null, after: series },
+    ]);
+  }
+}
+
+export function deleteOccurrence(ev: CalendarEvent, date: LocalDateStr, scope: OccurrenceScope) {
+  const now = Date.now();
+  if (!ev.recurrence || scope === "all") {
+    softDelete("events", [ev.id], "Delete event");
+    return;
+  }
+  const after: CalendarEvent =
+    scope === "this"
+      ? { ...ev, exdates: [...(ev.exdates ?? []), date], updatedAt: now }
+      : { ...ev, recurrence: { ...ev.recurrence, until: addDays(date, -1), count: null }, updatedAt: now };
+  commit(scope === "this" ? "Delete occurrence" : "Delete following occurrences", [{ table: "events", before: ev, after }]);
+}
+
+type LocalDateStr = string;
+
+// ---------------------------------------------------------------------------
+// Overlay calendars: ICS import/export and read-only subscriptions
+
+const CAL_COLORS = ["#2fa57a", "#d9822b", "#c2569b", "#3497b8", "#7a68e0", "#c9a227"];
+
+function eventsFromIcs(parsed: IcsParseResult, workspaceId: Id, calendarId: Id | null, now: number): CalendarEvent[] {
+  const out: CalendarEvent[] = [];
+  const masters = new Map<string, CalendarEvent>();
+  for (const p of parsed.events) {
+    const ev: CalendarEvent = {
+      id: newId(now), workspaceId, createdAt: now, updatedAt: now, deletedAt: null,
+      title: p.title, notes: p.notes, allDay: p.allDay, start: p.start, end: p.end, date: p.date, endDate: p.endDate, tz: p.tz,
+      recurrence: p.recurrence, taskId: null, color: null, calendarId, externalUid: p.overrides ? `${p.uid}#${p.overrides.date}` : p.uid,
+      exdates: [...p.exdates], seriesId: null, originalDate: p.overrides?.date ?? null,
+    };
+    if (!p.overrides) masters.set(p.uid, ev);
+    out.push(ev);
+  }
+  // Overridden occurrences replace their date in the master series.
+  for (const p of parsed.events) {
+    if (!p.overrides) continue;
+    const m = masters.get(p.overrides.uid);
+    if (m) m.exdates = [...(m.exdates ?? []), p.overrides.date];
+    const o = out.find((e) => e.externalUid === `${p.uid}#${p.overrides!.date}`);
+    if (o && m) o.seriesId = m.id;
+  }
+  return out;
+}
+
+/** Imports an .ics file into your own calendar (editable copies). */
+export function importIcs(text: string): { imported: number; warnings: string[] } {
+  const parsed = parseIcs(text);
+  const evs = eventsFromIcs(parsed, wsId(), null, Date.now());
+  commit("Import calendar", evs.map((e) => ({ table: "events" as const, before: null, after: e })));
+  return { imported: evs.length, warnings: parsed.warnings };
+}
+
+export function exportCalendarIcs(): string {
+  const ws = get().workspaces.find((w) => w.id === get().activeWorkspaceId);
+  return exportIcs([...get().tables.events.values()].filter((e) => !e.calendarId && !e.deletedAt), ws?.name ?? "Base");
+}
+
+export function addSubscription(url: string, name?: string): ExternalCalendar {
+  const now = Date.now();
+  const cal: ExternalCalendar = {
+    ...base(now), name: name?.trim() || hostOfUrl(url), color: CAL_COLORS[get().tables.calendars.size % CAL_COLORS.length]!,
+    url: url.replace(/^webcal:/i, "https:"), visible: true, lastSyncedAt: null, lastError: null,
+  };
+  commit("Subscribe to calendar", [{ table: "calendars", before: null, after: cal }]);
+  return cal;
+}
+
+function hostOfUrl(u: string) {
+  try {
+    return new URL(u.replace(/^webcal:/i, "https:")).hostname.replace(/^www\./, "");
+  } catch {
+    return "Calendar";
+  }
+}
+
+/**
+ * Re-fetches a subscription and replaces its events (matched by UID, so ids stay
+ * stable for unchanged events). Subscribed events are read-only and not undoable.
+ */
+export async function refreshCalendar(id: Id, fetcher: (url: string) => Promise<string>): Promise<{ count: number; warnings: string[] }> {
+  const cal = getRecord("calendars", id);
+  if (!cal?.url) return { count: 0, warnings: [] };
+  const now = Date.now();
+  try {
+    const text = await fetcher(cal.url);
+    if (!/BEGIN:VCALENDAR/i.test(text)) throw new Error("Not an iCalendar feed");
+    const parsed = parseIcs(text);
+    const fresh = eventsFromIcs(parsed, cal.workspaceId, id, now);
+    const existing = new Map<string, CalendarEvent>();
+    for (const e of get().tables.events.values()) if (e.calendarId === id && e.externalUid) existing.set(e.externalUid, e);
+    const changes: Change[] = [];
+    const idMap = new Map<Id, Id>();
+    for (const f of fresh) {
+      const old = existing.get(f.externalUid!);
+      if (old) {
+        idMap.set(f.id, old.id);
+        existing.delete(f.externalUid!);
+      }
+    }
+    for (const f of fresh) {
+      const old = f.externalUid ? get().tables.events.get(idMap.get(f.id) ?? "") : undefined;
+      const rec: CalendarEvent = { ...f, id: idMap.get(f.id) ?? f.id, seriesId: f.seriesId ? (idMap.get(f.seriesId) ?? f.seriesId) : null, createdAt: old?.createdAt ?? now };
+      changes.push({ table: "events", before: old ?? null, after: rec });
+    }
+    for (const gone of existing.values()) changes.push({ table: "events", before: gone, after: null });
+    changes.push({ table: "calendars", before: cal, after: { ...cal, lastSyncedAt: now, lastError: null, name: cal.name || parsed.name || cal.name, updatedAt: now } });
+    commit("Refresh calendar", changes, { undoable: false });
+    return { count: fresh.length, warnings: parsed.warnings };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    commit("Refresh calendar", [{ table: "calendars", before: cal, after: { ...cal, lastError: message, updatedAt: now } }], { undoable: false });
+    throw err;
+  }
+}
+
+export function removeSubscription(id: Id) {
+  const cal = getRecord("calendars", id);
+  if (!cal) return;
+  const changes: Change[] = [{ table: "calendars", before: cal, after: null }];
+  for (const e of get().tables.events.values()) if (e.calendarId === id) changes.push({ table: "events", before: e, after: null });
+  commit("Remove calendar", changes, { undoable: false });
+}
+
+// ---------------------------------------------------------------------------
+// Areas
+
+const AREA_COLORS = ["#7a68e0", "#2fa57a", "#d9822b", "#3497b8", "#c2569b", "#c9a227"];
+
+export function createArea(name: string, parentId: Id | null = null): Area {
+  const now = Date.now();
+  const area: Area = { ...base(now), name: name.trim() || "Untitled area", color: AREA_COLORS[get().tables.areas.size % AREA_COLORS.length]!, parentId, sortKey: now };
+  commit("Create area", [{ table: "areas", before: null, after: area }]);
+  return area;
+}
+
+// ---------------------------------------------------------------------------
+// Task dependencies ("A blocks B" = relation blocks: from A to B)
+
+export function addBlocker(taskId: Id, blockerId: Id) {
+  if (taskId === blockerId) return;
+  // Refuse cycles: the blocker must not (transitively) depend on this task.
+  const seen = new Set<Id>();
+  const stack = [blockerId];
+  while (stack.length) {
+    const cur = stack.pop()!;
+    if (cur === taskId) throw new Error("That would create a circular dependency");
+    if (seen.has(cur)) continue;
+    seen.add(cur);
+    for (const r of get().tables.relations.values()) if (r.kind === "blocks" && !r.deletedAt && r.toId === cur) stack.push(r.fromId);
+  }
+  for (const r of get().tables.relations.values()) if (r.kind === "blocks" && !r.deletedAt && r.fromId === blockerId && r.toId === taskId) return;
+  const now = Date.now();
+  const rel: Relation = { ...base(now), kind: "blocks", fromType: "task", fromId: blockerId, toType: "task", toId: taskId };
+  commit("Add dependency", [{ table: "relations", before: null, after: rel }]);
+}
+
+export function removeBlocker(taskId: Id, blockerId: Id) {
+  const changes: Change[] = [];
+  for (const r of get().tables.relations.values()) {
+    if (r.kind === "blocks" && r.fromId === blockerId && r.toId === taskId && !r.deletedAt) changes.push({ table: "relations", before: r, after: null });
+  }
+  commit("Remove dependency", changes);
+}
+
+let depCache: { rv: number; tv: number; blockedBy: Map<Id, Id[]>; blocking: Map<Id, Id[]> } | null = null;
+
+/** taskId → open tasks blocking it, and taskId → tasks it blocks. Cached per version. */
+export function dependencyIndex() {
+  const { versions, tables } = get();
+  if (depCache && depCache.rv === versions.relations && depCache.tv === versions.tasks) return depCache;
+  const blockedBy = new Map<Id, Id[]>();
+  const blocking = new Map<Id, Id[]>();
+  for (const r of tables.relations.values()) {
+    if (r.kind !== "blocks" || r.deletedAt) continue;
+    const blocker = tables.tasks.get(r.fromId);
+    const blocked = tables.tasks.get(r.toId);
+    if (!blocker || !blocked || blocker.deletedAt || blocked.deletedAt) continue;
+    (blocking.get(r.fromId) ?? blocking.set(r.fromId, []).get(r.fromId)!).push(r.toId);
+    if (blocker.status !== "done" && blocker.status !== "cancelled") (blockedBy.get(r.toId) ?? blockedBy.set(r.toId, []).get(r.toId)!).push(r.fromId);
+  }
+  depCache = { rv: versions.relations, tv: versions.tasks, blockedBy, blocking };
+  return depCache;
+}
+
+// ---------------------------------------------------------------------------
+// Focus sessions
+
+/** A timer with a planned length; it stops itself (see TimerBadge) and logs the time. */
+export function startFocus(minutes: number, taskId?: Id | null) {
+  const entry = startTimer({ taskId: taskId ?? null, note: "Focus" });
+  patchRecord("timeEntries", entry.id, { plannedMin: minutes }, "Start focus", { undoable: false });
+  return entry;
+}
+
+// ---------------------------------------------------------------------------
+// Portfolio across workspaces (read-only)
+
+export interface PortfolioEntry {
+  workspace: Workspace;
+  projects: Project[];
+  milestones: Milestone[];
+  areas: Area[];
+  progress: Map<Id, ProjectProgress>;
+}
+
+/** Projects of every workspace. The active one comes from memory; others are read from storage. */
+export async function loadPortfolio(): Promise<PortfolioEntry[]> {
+  const a = adapter;
+  if (!a) return [];
+  await flushWrites();
+  const { workspaces, activeWorkspaceId, tables } = get();
+  const out: PortfolioEntry[] = [];
+  for (const ws of workspaces) {
+    const live = ws.id === activeWorkspaceId;
+    const [projects, milestones, areas, tasks] = live
+      ? [[...tables.projects.values()], [...tables.milestones.values()], [...tables.areas.values()], [...tables.tasks.values()]]
+      : await Promise.all([a.list("projects", ws.id), a.list("milestones", ws.id), a.list("areas", ws.id), a.list("tasks", ws.id)]);
+    const progress = new Map<Id, ProjectProgress>();
+    for (const t of tasks) {
+      if (t.deletedAt || !t.projectId || t.status === "cancelled") continue;
+      const p = progress.get(t.projectId) ?? { total: 0, done: 0, ratio: 0 };
+      p.total++;
+      if (t.status === "done") p.done++;
+      p.ratio = p.done / p.total;
+      progress.set(t.projectId, p);
+    }
+    out.push({
+      workspace: ws,
+      projects: projects.filter((p) => !p.deletedAt),
+      milestones: milestones.filter((m) => !m.deletedAt),
+      areas: areas.filter((x) => !x.deletedAt),
+      progress,
+    });
+  }
+  return out;
 }

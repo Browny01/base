@@ -71,6 +71,10 @@ export interface Recurrence {
   byWeekday?: number[];
   /** Next occurrence counts from the due date (fixed schedule) or from completion. */
   from: "due" | "completion";
+  /** Last date (inclusive) the series may occur on. */
+  until?: LocalDate | null;
+  /** Maximum number of occurrences (imported calendars). */
+  count?: number | null;
 }
 
 export interface Page extends EntityBase {
@@ -110,7 +114,8 @@ export interface DocNode {
 
 export type EntityType = "task" | "page" | "capture" | "tag" | "project" | "event";
 /** link: wiki-link/mention · tag: entity tagged with a tag. */
-export type RelationKind = "link" | "tag";
+/** link: wiki-link · tag: tagged with · blocks: task `from` blocks task `to`. */
+export type RelationKind = "link" | "tag" | "blocks";
 
 /** Generic edge between any two entities. Backlinks are reverse lookups. */
 export interface Relation extends EntityBase {
@@ -138,6 +143,7 @@ export interface Project extends EntityBase {
   /** The project's brief is a page owned by the project. */
   briefPageId: Id | null;
   sortKey: number;
+  areaId?: Id | null;
 }
 
 export interface Milestone extends EntityBase {
@@ -163,6 +169,34 @@ export interface CalendarEvent extends EntityBase {
   /** Time block for a task. */
   taskId: Id | null;
   color: string | null;
+  // Phase 3 completion (optional on older records)
+  /** Subscribed calendar this event came from; null = your own calendar. */
+  calendarId?: Id | null;
+  /** UID from an imported/subscribed calendar, for updates on refresh. */
+  externalUid?: string | null;
+  /** Dates removed from a recurring series. */
+  exdates?: LocalDate[];
+  /** Set on a single edited occurrence that was split off a series. */
+  seriesId?: Id | null;
+  originalDate?: LocalDate | null;
+}
+
+/** An overlay calendar: your own (no url) or a read-only ICS subscription. */
+export interface ExternalCalendar extends EntityBase {
+  name: string;
+  color: string;
+  url: string | null;
+  visible: boolean;
+  lastSyncedAt: Timestamp | null;
+  lastError: string | null;
+}
+
+/** Workspace → Area → Project. Areas can nest. */
+export interface Area extends EntityBase {
+  name: string;
+  color: string;
+  parentId: Id | null;
+  sortKey: number;
 }
 
 export interface TimeEntry extends EntityBase {
@@ -172,6 +206,8 @@ export interface TimeEntry extends EntityBase {
   note: string;
   taskId: Id | null;
   projectId: Id | null;
+  /** Focus sessions: planned length in minutes; the timer counts down and stops itself. */
+  plannedMin?: number | null;
 }
 
 /** A block whose content lives here and appears in several pages. */
@@ -191,9 +227,11 @@ export interface TableMap {
   events: CalendarEvent;
   timeEntries: TimeEntry;
   syncedBlocks: SyncedBlock;
+  areas: Area;
+  calendars: ExternalCalendar;
 }
 export type TableName = keyof TableMap;
-export const TABLES: TableName[] = ["tasks", "pages", "captures", "relations", "tags", "projects", "milestones", "events", "timeEntries", "syncedBlocks"];
+export const TABLES: TableName[] = ["tasks", "pages", "captures", "relations", "tags", "projects", "milestones", "events", "timeEntries", "syncedBlocks", "areas", "calendars"];
 
 /** Snapshot of a page, stored outside the live tables. */
 export interface PageVersion {

@@ -13,6 +13,8 @@
 - **Editor links** open only on ⌘/Ctrl-click, in a new window with `noopener,noreferrer`.
 - **Single instance:** a second launch only forwards `--capture`; no other arguments are acted on.
 - **Network (desktop):** only when you add a bookmark or video. Rust fetches http(s) URLs with a 10 s timeout, 5 redirects, 1 MB of HTML, 5 MB images (no SVG). Image URLs come from the fetched page, so they may not resolve to loopback/private/link-local addresses. Fetched HTML is parsed as text, never rendered.
+- **Calendar subscriptions:** only addresses you enter are fetched (same limits as link previews); feeds are parsed as text, never rendered as HTML. Subscribed events are read-only.
+- **Tray:** closing hides the window; Quit from the tray exits. The tray menu only opens Base, opens capture, or quits.
 - **YouTube:** iframe from `youtube-nocookie.com` only after you press play; desktop CSP `frame-src` allows only that origin.
 - **Notifications:** desktop uses a Base command (no JS notification permission); browser asks for permission the first time a reminder fires.
 - **Maths:** KaTeX renders with `throwOnError: false`; its output is generated markup, not user HTML. The dialog preview uses `dangerouslySetInnerHTML` on KaTeX output only.

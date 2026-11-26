@@ -1,5 +1,20 @@
 # Progress
 
+## 2026-11-26 — Phase 3 completed
+
+**New:** Planner (`g w`): Day (plan with estimates, capacity bar = estimates vs free working time after meetings, suggestions, single-day timeline to time-block, Focus 25 min, Shut down day → moves unfinished tasks and writes a summary + reflection into today's note), Week (8 columns: unscheduled + Mon–Sun with per-day capacity; drag to plan), Year (12-month heatmap, milestones ringed). Settings → Planning: working hours/days, keep running in background (desktop).
+Tasks: start date, dependencies (blocked by/blocking, cycles refused, "Blocked" chip), Matrix view (drag between quadrants re-prioritises), multi-select (⌘/Ctrl-click, Shift-click, Shift+J/K) with a bulk bar (complete, priority, schedule, project, delete).
+Calendar: recurring events ask "This event / This and following / All events" for edits, drags, resizes and deletes; series support `until`/`count`/excluded dates; Calendars panel: show/hide, subscribe to ICS feeds (refresh every 30 min), import/export `.ics` (time zones via TZID, RRULE, EXDATE, overrides).
+Projects: areas (create, rename inline, delete, group by area), Roadmap view, "All workspaces" portfolio, recent completions + history on the overview.
+Home: drag to reorder widgets, Focus widget (25/50/90 min). Focus sessions count down in the tab bar, notify and log time.
+Desktop: tray icon (Open, Quick capture, Quit); closing the window hides to the tray so reminders and timers keep running.
+
+**Fixed in review:** menus opened inside dialogs rendered *under* the dialog (z-index), so the Repeat picker in the event dialog couldn't be used; the calendar side panel forgot its tab when switching views; the portfolio read storage before pending writes landed.
+
+**Verified:** 83 unit tests, 31 e2e tests, 6 Rust tests; screenshots of Planner day/week/year, Matrix, Roadmap, scope dialog, Calendars panel in light and dark; desktop launched, migrated to schema v5, tray initialised.
+
+**Limitations:** ICS subscriptions are read-only; in the browser build only feeds that allow cross-origin requests load (desktop loads any). Ordinal/complex repeat rules (e.g. "2nd Monday") import approximately, with a warning.
+
 ## 2026-11-26 — Phase 2.5 and Phase 3
 
 **Knowledge (2.5):** daily notes (`g d`, previous/next day, date picker), page aliases (match in `[[`, palette and unlinked mentions), global graph (`g g`) and local graph in the inspector, Pages filters (All / Daily notes / Templates / Orphans), templates (4 built-in + "Use as template", insert from `/` or the palette), version history (snapshot every 10 min of editing; restore saves the current state first), synced blocks (`/synced`, edit anywhere, "Unsync"), columns (`/2 columns`, `/3 columns`), maths (`/equation`, `/inline formula`, live KaTeX preview), YouTube (`/video` or paste a link; nothing loads from YouTube until you press play), bookmarks (`/bookmark` or paste a link on an empty line; title/description/site/thumbnail fetched and stored locally; title and description stay editable; "Turn into link").

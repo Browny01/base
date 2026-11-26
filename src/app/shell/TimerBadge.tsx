@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
-import { Square, Timer } from "lucide-react";
-import { getRecord, runningEntry, stopTimer, useData } from "@/data/store";
+import { useEffect, useRef, useState } from "react";
+import { Square, Target, Timer } from "lucide-react";
+import { getRecord, patchRecord, runningEntry, stopTimer, useData } from "@/data/store";
+import { notify } from "@/data/platform";
+import { toast } from "@/state/toasts";
 import { formatClock } from "@/domain/calendar";
 import { setSelection, useUi } from "@/state/ui";
 
@@ -21,6 +23,16 @@ export function TimerBadge() {
   useData((s) => s.versions.timeEntries);
   const entry = runningEntry();
   const now = useNow(!!entry);
+  const finished = useRef<string | null>(null);
+  const plannedEnd = entry?.plannedMin ? entry.start + entry.plannedMin * 60_000 : null;
+  // Focus sessions end themselves at the planned length.
+  useEffect(() => {
+    if (!entry || !plannedEnd || now < plannedEnd || finished.current === entry.id) return;
+    finished.current = entry.id;
+    patchRecord("timeEntries", entry.id, { end: plannedEnd }, "Finish focus session", { undoable: false });
+    void notify("Focus session complete", `${entry.plannedMin} minutes done. Take a short break.`);
+    toast({ title: "Focus session complete", description: "Take a 5-minute break.", tone: "success" });
+  }, [entry, plannedEnd, now]);
   if (!entry) return null;
   const task = entry.taskId ? getRecord("tasks", entry.taskId) : undefined;
   const project = entry.projectId ? getRecord("projects", entry.projectId) : undefined;
@@ -32,8 +44,8 @@ export function TimerBadge() {
         onClick={() => task && (setSelection({ kind: "task", id: task.id }), useUi.setState({ inspectorOpen: true }))}
         title={label}
       >
-        <Timer size={13} strokeWidth={2} />
-        <span className="tabular">{formatClock(now - entry.start)}</span>
+        {plannedEnd ? <Target size={13} strokeWidth={2} /> : <Timer size={13} strokeWidth={2} />}
+        <span className="tabular">{plannedEnd ? formatClock(Math.max(0, plannedEnd - now)) : formatClock(now - entry.start)}</span>
         <span className="truncate timer-badge-label">{label}</span>
       </button>
       <button className="timer-badge-stop" aria-label="Stop timer" onClick={stopTimer}>

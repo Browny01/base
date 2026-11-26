@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Diamond, FilePlus, FileText, FolderKanban, MoreHorizontal, Plus, Timer, Trash2 } from "lucide-react";
+import { Diamond, FilePlus, FileText, FolderKanban, Layers, MoreHorizontal, Plus, Timer, Trash2 } from "lucide-react";
 import { Button, DropdownMenu, EmptyState, IconButton, Kbd, PriorityIcon, TaskCheck } from "@/design/ui";
 import {
   createMilestone, createPage, createTask, patchRecord, projectProgress, softDelete, toggleTaskDone, trackedMs, useData,
 } from "@/data/store";
-import { addDays, formatDueDate, parseLocalDate, today, toLocalDate } from "@/domain/dates";
+import { addDays, formatDueDate, formatRelativeTime, parseLocalDate, today, toLocalDate } from "@/domain/dates";
+import { ActivityList } from "@/app/shell/ActivityList";
 import { formatDuration } from "@/domain/calendar";
 import { PRIORITY_LABEL, PROJECT_STATUS_LABEL, isTaskOpen, type Id, type Milestone, type Priority, type Task } from "@/domain/types";
 import { navigate, setSelection, useUi } from "@/state/ui";
@@ -15,7 +16,7 @@ import { BlockEditor } from "@/modules/pages/editor/BlockEditor";
 import { TaskRow } from "@/modules/tasks/TaskRow";
 import { useTaskListKeys } from "@/modules/tasks/useTaskListKeys";
 import { ProgressBar, STATUS_ICON, statusMenu } from "./projectUi";
-import { deleteProject } from "./ProjectsList";
+import { areaMenu, deleteProject } from "./ProjectsList";
 
 const TABS: Array<{ id: ProjectTab; label: string }> = [
   { id: "overview", label: "Overview" },
@@ -28,6 +29,8 @@ const COLORS = ["#5e7cf0", "#2fa57a", "#d9822b", "#c2569b", "#7a68e0", "#3497b8"
 
 export default function ProjectView({ id, tab, scrollKey }: { id: string; tab: ProjectTab; scrollKey: string }) {
   const project = useData((s) => s.tables.projects.get(id));
+  const areas = useData((s) => s.tables.areas);
+  useData((s) => s.versions.areas);
   const tv = useData((s) => s.versions.tasks);
   const ev = useData((s) => s.versions.timeEntries);
   const progress = useMemo(() => projectProgress(id), [id, tv]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -80,6 +83,10 @@ export default function ProjectView({ id, tab, scrollKey }: { id: string; tab: P
           <DropdownMenu
             trigger={<button className="prop-btn"><PriorityIcon level={project.priority} />{project.priority ? PRIORITY_LABEL[project.priority] : <span className="placeholder">Priority</span>}</button>}
             items={([1, 2, 3, 4, 0] as Priority[]).map((p) => ({ label: PRIORITY_LABEL[p], checked: p === project.priority, onSelect: () => patch({ priority: p }, "Set priority") }))}
+          />
+          <DropdownMenu
+            trigger={<button className="prop-btn"><Layers strokeWidth={1.75} />{(project.areaId && areas.get(project.areaId)?.name) || <span className="placeholder">Area</span>}</button>}
+            items={areaMenu(project)}
           />
           <label className="prop-btn">
             <span className="faint">Start</span>
@@ -139,6 +146,7 @@ function Overview({ projectId, briefPageId, color }: { projectId: Id; briefPageI
       </section>
       <aside className="project-side">
         <Milestones projectId={projectId} milestones={milestones} color={color} />
+        <ProjectActivity projectId={projectId} />
       </aside>
     </div>
   );
@@ -395,6 +403,31 @@ function Timeline({ projectId }: { projectId: Id }) {
       <p className="faint" style={{ fontSize: "var(--text-xs)", padding: "8px 20px" }}>
         Range {formatDueDate(min, t0)} – {formatDueDate(max, t0)} · {toLocalDate(new Date()) === t0 ? "line marks today" : ""}
       </p>
+    </div>
+  );
+}
+
+/** Recently completed work in the project plus edits to the project itself. */
+function ProjectActivity({ projectId }: { projectId: Id }) {
+  const tasks = useData((s) => s.tables.tasks);
+  const tv = useData((s) => s.versions.tasks);
+  const project = useData((s) => s.tables.projects.get(projectId));
+  const done = useMemo(
+    () => [...tasks.values()].filter((t) => t.projectId === projectId && !t.deletedAt && t.status === "done" && t.completedAt && Date.now() - t.completedAt < 14 * 86_400_000)
+      .sort((a, b) => b.completedAt! - a.completedAt!).slice(0, 8),
+    [tasks, tv, projectId], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  return (
+    <div style={{ marginTop: 24 }}>
+      <div className="inspector-label">Completed in the last 2 weeks</div>
+      {done.length ? done.map((t) => (
+        <div key={t.id} className="activity-done">
+          <span className="truncate">✓ {t.title}</span>
+          <span className="faint">{formatRelativeTime(t.completedAt!)}</span>
+        </div>
+      )) : <div className="faint" style={{ fontSize: "var(--text-xs)" }}>Nothing yet.</div>}
+      <div className="inspector-label" style={{ marginTop: 16 }}>Project history</div>
+      {project && <ActivityList entityId={projectId} updatedAt={project.updatedAt} />}
     </div>
   );
 }

@@ -51,6 +51,10 @@ interface UiState {
   focusedPane: Pane;
   recent: Route[];
   focusMode: boolean;
+  /** Planning: working hours (minutes from midnight) and working weekdays (0 = Sunday). */
+  workHours: { start: number; end: number; days: number[] };
+  /** Desktop: closing the window hides Base to the tray so reminders keep firing. */
+  runInBackground: boolean;
   /** Transient (not persisted) */
   selection: Selection | null;
   paletteOpen: false | "all" | "goto";
@@ -80,6 +84,8 @@ export const useUi = create<UiState>()(
       focusedPane: "primary" as Pane,
       recent: [] as Route[],
       focusMode: false,
+      workHours: { start: 9 * 60, end: 17 * 60, days: [1, 2, 3, 4, 5] },
+      runInBackground: true,
       selection: null as Selection | null,
       paletteOpen: false as UiState["paletteOpen"],
       captureOpen: false,
@@ -119,7 +125,11 @@ function pushRecent(input: Route) {
   if (input.kind === "settings") return;
   // Sub-views (project tabs, calendar dates) collapse into one recent entry.
   const route: Route =
-    input.kind === "project" ? { kind: "project", id: input.id } : input.kind === "calendar" ? { kind: "calendar" } : input.kind === "daily" ? { kind: "daily" } : input;
+    input.kind === "project" ? { kind: "project", id: input.id }
+    : input.kind === "calendar" ? { kind: "calendar" }
+    : input.kind === "planner" ? { kind: "planner" }
+    : input.kind === "daily" ? { kind: "daily" }
+    : input;
   set((s) => ({ recent: [route, ...s.recent.filter((r) => !sameRoute(r, route))].slice(0, 12) }));
 }
 

@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
-import { Bell, ListTree, Moon, Repeat } from "lucide-react";
+import { Ban, Bell, ListTree, Moon, Repeat } from "lucide-react";
 import { ContextMenu, PriorityIcon, TaskCheck } from "@/design/ui";
-import { useData, patchRecord, subtaskStats } from "@/data/store";
+import { useData, patchRecord, subtaskStats, dependencyIndex } from "@/data/store";
 import { formatDueDate, today } from "@/domain/dates";
 import type { Id } from "@/domain/types";
 import { taskMenu } from "./taskActions";
@@ -10,7 +10,7 @@ interface Props {
   id: Id;
   selected: boolean;
   editing: boolean;
-  onSelect: (id: Id) => void;
+  onSelect: (id: Id, e?: React.MouseEvent) => void;
   onToggle: (id: Id) => void;
   onEdit: (id: Id | null) => void;
   style?: React.CSSProperties;
@@ -36,7 +36,7 @@ export const TaskRow = memo(function TaskRow({ id, selected, editing, onSelect, 
         className="task-row"
         data-done={done}
         style={style}
-        onClick={() => onSelect(id)}
+        onClick={(e) => onSelect(id, e)}
         onDoubleClick={() => onEdit(id)}
         onContextMenu={() => onSelect(id)}
       >
@@ -106,9 +106,11 @@ function TitleEditor({ initial, onDone }: { initial: string; onDone: (v: string 
 function TaskRowExtras({ id, projectId, recurring, reminder }: { id: Id; projectId: Id | null; recurring: boolean; reminder: boolean }) {
   const project = useData((s) => (projectId ? s.tables.projects.get(projectId) : undefined));
   const stats = useData(() => subtaskStats().get(id));
+  const blocked = useData(() => (dependencyIndex().blockedBy.get(id)?.length ?? 0) > 0);
   const sub = stats ? `${stats.done}/${stats.total}` : "";
   return (
     <>
+      {blocked && <span className="chip" data-tone="danger"><Ban strokeWidth={1.75} /> Blocked</span>}
       {recurring && <Repeat size={12} className="faint" aria-label="Repeats" />}
       {reminder && <Bell size={12} className="faint" aria-label="Reminder set" />}
       {sub && <span className="chip tabular"><ListTree strokeWidth={1.75} /> {sub}</span>}

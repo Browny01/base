@@ -2,7 +2,8 @@ import type { Id } from "@/domain/types";
 
 export type ProjectTab = "overview" | "tasks" | "docs" | "timeline";
 export type CalendarView = "day" | "week" | "month";
-export type TaskView = "today" | "upcoming" | "anytime" | "someday" | "logbook";
+export type PlannerView = "day" | "week" | "year";
+export type TaskView = "today" | "upcoming" | "anytime" | "someday" | "logbook" | "matrix";
 
 export type Route =
   | { kind: "home" }
@@ -18,6 +19,7 @@ export type Route =
   | { kind: "projects" }
   | { kind: "project"; id: Id; tab?: ProjectTab }
   | { kind: "calendar"; view?: CalendarView; date?: string }
+  | { kind: "planner"; view?: PlannerView; date?: string }
   | { kind: "module"; id: string };
 
 export const routeKey = (r: Route): string => {
@@ -36,6 +38,8 @@ export const routeKey = (r: Route): string => {
       return `project:${r.id}:${r.tab ?? "overview"}`;
     case "calendar":
       return `calendar:${r.view ?? "week"}:${r.date ?? "today"}`;
+    case "planner":
+      return `planner:${r.view ?? "day"}:${r.date ?? "today"}`;
     case "settings":
       return `settings:${r.section ?? "appearance"}`;
     default:
@@ -51,4 +55,5 @@ export const TASK_VIEWS: Array<{ id: TaskView; label: string }> = [
   { id: "anytime", label: "Anytime" },
   { id: "someday", label: "Someday" },
   { id: "logbook", label: "Logbook" },
+  { id: "matrix", label: "Matrix" },
 ];

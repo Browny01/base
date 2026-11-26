@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
-import { Bell, BellOff, Clock, FolderKanban, Diamond, Pause, Play, Plus, Timer } from "lucide-react";
+import { Bell, BellOff, Clock, FolderKanban, Diamond, Link2, Pause, Play, Plus, Timer, X } from "lucide-react";
+import { fuzzyFilter } from "@/domain/fuzzy";
+import { toast } from "@/state/toasts";
 import { DropdownMenu, IconButton, TaskCheck, type MenuEntry } from "@/design/ui";
-import { createTask, patchRecord, runningEntry, startTimer, stopTimer, toggleTaskDone, trackedMs, useData } from "@/data/store";
+import { addBlocker, createTask, patchRecord, removeBlocker, runningEntry, startTimer, stopTimer, toggleTaskDone, trackedMs, useData } from "@/data/store";
 import { formatClock, formatDuration } from "@/domain/calendar";
 import { isTaskOpen, type Task } from "@/domain/types";
 import { setSelection } from "@/state/ui";
@@ -156,6 +158,79 @@ export function TaskTime({ task }: { task: Task }) {
         </span>
       </div>
       {isRunning && total > now - running!.start && <div className="faint" style={{ fontSize: "var(--text-xs)" }}>{formatDuration(total)} in total</div>}
+    </div>
+  );
+}
+
+/** Start date: the task appears in Today from this date. */
+export function StartDateRow({ task }: { task: Task }) {
+  return (
+    <div className="prop-row">
+      <span>Start</span>
+      <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
+        <input
+          type="date"
+          className="date-input"
+          aria-label="Start date"
+          value={task.startDate ?? ""}
+          onChange={(e) => patchRecord("tasks", task.id, { startDate: e.target.value || null }, "Set start date")}
+        />
+      </span>
+    </div>
+  );
+}
+
+/** Blocked by / blocking, with a picker that refuses circular dependencies. */
+export function Dependencies({ task }: { task: Task }) {
+  const tasks = useData((s) => s.tables.tasks);
+  useData((s) => s.versions.relations + s.versions.tasks);
+  const [q, setQ] = useState("");
+  const relations = useData((s) => s.tables.relations);
+  const blockers: Task[] = [];
+  const blocking: Task[] = [];
+  for (const r of relations.values()) {
+    if (r.kind !== "blocks" || r.deletedAt) continue;
+    if (r.toId === task.id) { const t = tasks.get(r.fromId); if (t && !t.deletedAt) blockers.push(t); }
+    if (r.fromId === task.id) { const t = tasks.get(r.toId); if (t && !t.deletedAt) blocking.push(t); }
+  }
+  const matches = q.trim()
+    ? fuzzyFilter([...tasks.values()].filter((t) => !t.deletedAt && isTaskOpen(t) && t.id !== task.id && !blockers.some((b) => b.id === t.id)), q, (t) => t.title, 6).map((m) => m.item)
+    : [];
+  const add = (id: string) => {
+    try {
+      addBlocker(task.id, id);
+      setQ("");
+    } catch (err) {
+      toast({ title: (err as Error).message, tone: "danger" });
+    }
+  };
+  const row = (t: Task, onRemove: () => void) => (
+    <div key={t.id} className="subtask" data-done={!isTaskOpen(t)}>
+      <TaskCheck checked={t.status === "done"} priority={t.priority} onToggle={() => toggleTaskDone(t.id)} label="Complete task" />
+      <button className="truncate grow subtask-title" onClick={() => setSelection({ kind: "task", id: t.id })}>{t.title}</button>
+      <IconButton icon={X} size="sm" label="Remove dependency" onClick={onRemove} />
+    </div>
+  );
+  return (
+    <div>
+      <div className="inspector-label">Blocked by {blockers.filter(isTaskOpen).length > 0 && <span className="chip" data-tone="danger">Blocked</span>}</div>
+      {blockers.map((b) => row(b, () => removeBlocker(task.id, b.id)))}
+      <div className="subtask dep-picker">
+        <Link2 size={14} className="faint" />
+        <input className="grow subtask-input" placeholder="Add a blocking task…" value={q} aria-label="Add blocking task"
+          onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && matches[0] && add(matches[0].id)} />
+      </div>
+      {matches.length > 0 && (
+        <div className="dep-matches">
+          {matches.map((m) => <button key={m.id} className="menu-item" style={{ width: "100%" }} onClick={() => add(m.id)}>{m.title}</button>)}
+        </div>
+      )}
+      {blocking.length > 0 && (
+        <>
+          <div className="inspector-label" style={{ marginTop: 10 }}>Blocking</div>
+          {blocking.map((b) => row(b, () => removeBlocker(b.id, task.id)))}
+        </>
+      )}
     </div>
   );
 }

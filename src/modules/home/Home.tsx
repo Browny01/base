@@ -1,9 +1,9 @@
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import {
-  ArrowDown, ArrowRight, ArrowUp, Diamond, FileText, Inbox, LayoutGrid, Maximize2, Minimize2, NotebookPen, Pin, Plus, Sun, Timer, X, Zap,
+  ArrowDown, ArrowRight, ArrowUp, Diamond, GripVertical, Target, FileText, Inbox, LayoutGrid, Maximize2, Minimize2, NotebookPen, Pin, Plus, Sun, Timer, X, Zap,
 } from "lucide-react";
 import {
-  useData, createCapture, toggleTaskDone, setHomeLayout, projectProgress, trackedMs, dailyNoteFor, getOrCreateDailyNote, runningEntry,
+  useData, createCapture, toggleTaskDone, setHomeLayout, projectProgress, trackedMs, dailyNoteFor, getOrCreateDailyNote, runningEntry, startFocus,
 } from "@/data/store";
 import { addDays, formatDueDate, formatLongDate, formatRelativeTime, greeting, parseLocalDate, today } from "@/domain/dates";
 import { atTime, formatDuration, formatTime, startOfWeek } from "@/domain/calendar";
@@ -39,6 +39,7 @@ const WIDGETS: WidgetDef[] = [
   { type: "week", title: "This week", render: () => <WeekWidget /> },
   { type: "pinned", title: "Pinned", render: () => <PinnedWidget /> },
   { type: "recent", title: "Recently edited", render: () => <RecentWidget /> },
+  { type: "focus", title: "Focus", render: () => <FocusWidget /> },
 ];
 const widgetDef = (t: string) => WIDGETS.find((w) => w.type === t);
 
@@ -72,6 +73,15 @@ export function HomeView({ scrollKey }: { scrollKey: string }) {
     save(next);
   };
   const missing = WIDGETS.filter((d) => !layout.widgets.some((x) => x.type === d.type));
+  const [dragId, setDragId] = useState<string | null>(null);
+  const dropOn = (targetId: string) => {
+    if (!dragId || dragId === targetId) return;
+    const next = layout.widgets.filter((x) => x.id !== dragId);
+    const at = next.findIndex((x) => x.id === targetId);
+    next.splice(at, 0, layout.widgets.find((x) => x.id === dragId)!);
+    save(next);
+    setDragId(null);
+  };
 
   const submitCapture = () => {
     const text = capture.trim();
@@ -129,10 +139,29 @@ export function HomeView({ scrollKey }: { scrollKey: string }) {
               const def = widgetDef(wd.type);
               if (!def) return null;
               return (
-                <section key={wd.id} className="widget" data-span={wd.span} aria-label={def.title}>
+                <section
+                  key={wd.id}
+                  className="widget"
+                  data-span={wd.span}
+                  aria-label={def.title}
+                  data-dragging={dragId === wd.id || undefined}
+                  draggable={editing}
+                  onDragStart={(e) => {
+                    if (!editing) return;
+                    e.dataTransfer.setData("application/x-base-widget", wd.id);
+                    e.dataTransfer.effectAllowed = "move";
+                    setDragId(wd.id);
+                  }}
+                  onDragEnd={() => setDragId(null)}
+                  onDragOver={(e) => editing && dragId && e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    dropOn(wd.id);
+                  }}
+                >
                   {editing && (
                     <div className="widget-tools">
-                      <span className="widget-tools-name" />
+                      <span className="widget-tools-name"><GripVertical size={14} /> Drag to reorder</span>
                       <IconButton icon={ArrowUp} size="sm" label="Move up" disabled={i === 0} onClick={() => move(i, -1)} />
                       <IconButton icon={ArrowDown} size="sm" label="Move down" disabled={i === layout.widgets.length - 1} onClick={() => move(i, 1)} />
                       <IconButton
@@ -493,6 +522,39 @@ function RecentWidget() {
       ) : (
         <div className="home-empty">No pages yet.</div>
       )}
+    </>
+  );
+}
+
+function FocusWidget() {
+  const entries = useData((s) => s.tables.timeEntries);
+  const ev = useData((s) => s.versions.timeEntries);
+  const running = useData(() => runningEntry());
+  const stats = useMemo(() => {
+    const t0 = atTime(today(), 0);
+    let sessions = 0;
+    let ms = 0;
+    for (const e of entries.values()) {
+      if (e.deletedAt || !e.plannedMin || !e.end || e.end < t0) continue;
+      sessions++;
+      ms += e.end - e.start;
+    }
+    return { sessions, ms };
+  }, [entries, ev]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <>
+      <Head title="Focus" />
+      <div className="time-stats">
+        <div><div className="stat-value tabular">{stats.sessions}</div><div className="stat-label">Sessions today</div></div>
+        <div><div className="stat-value tabular">{formatDuration(stats.ms)}</div><div className="stat-label">Focused today</div></div>
+      </div>
+      <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+        {[25, 50, 90].map((m) => (
+          <Button key={m} size="sm" variant="secondary" disabled={!!running?.plannedMin} onClick={() => startFocus(m, useUi.getState().selection?.kind === "task" ? useUi.getState().selection!.id : null)}>
+            <Target strokeWidth={1.75} /> {m} min
+          </Button>
+        ))}
+      </div>
     </>
   );
 }

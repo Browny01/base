@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
-  BarChart3, BookOpenText, NotebookPen, Waypoints, Calendar, CircleCheck, Database, FileText, FolderKanban, GraduationCap,
+  BarChart3, BookOpenText, CalendarCheck, NotebookPen, Waypoints, Calendar, CircleCheck, Database, FileText, FolderKanban, GraduationCap,
   Home, Inbox, Library, Repeat, Target, Users, Wallet,
 } from "lucide-react";
 import type { Route } from "./routes";
@@ -31,6 +31,8 @@ export const MODULES: ModuleDef[] = [
   { id: "calendar", label: "Calendar", icon: Calendar, route: { kind: "calendar" },
     description: "Time-block tasks, plan your week and track where time actually goes.",
     connects: ["Tasks", "Habits", "Journal"] },
+  { id: "planner", label: "Planner", icon: CalendarCheck, route: { kind: "planner" },
+    description: "Plan your day and week against the time you actually have." },
   { id: "goals", label: "Goals", icon: Target, route: { kind: "module", id: "goals" }, phase: 4,
     description: "Connect long-term ambitions to yearly, quarterly and monthly goals, then to everyday work.",
     connects: ["Projects", "Habits", "Learning"] },

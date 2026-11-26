@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, PanelRight, Plus, Repeat } from "lucide-react";
 import { Button, IconButton, Kbd, Segmented, TaskCheck } from "@/design/ui";
-import { createEvent, getRecord, patchRecord, toggleTaskDone, useData } from "@/data/store";
+import { createEvent, editOccurrence, getRecord, patchRecord, toggleTaskDone, useData } from "@/data/store";
+import { CalendarsPanel } from "./CalendarsPanel";
 import { addMonths, atTime, formatTime, layoutDay, localDateOf, minutesOfDay, monthGrid, weekDates } from "@/domain/calendar";
 import { addDays, formatDueDate, parseLocalDate, today } from "@/domain/dates";
 import { isTaskOpen, type Task } from "@/domain/types";
@@ -10,7 +11,7 @@ import { isEditableTarget, isOverlayOpen } from "@/app/shortcuts";
 import { PaneHeader, usePane } from "@/app/shell/Pane";
 import type { CalendarView as View } from "@/app/routes";
 import { occurrences, type Occurrence } from "./events";
-import { EventDialog, openEditEvent, openNewEvent } from "./EventDialog";
+import { EventDialog, askScope, openEditEvent, openNewEvent } from "./EventDialog";
 
 const HOUR = 48; // px per hour
 const SNAP = 15; // minutes
@@ -20,20 +21,34 @@ const snap = (m: number) => Math.max(0, Math.min(24 * 60, Math.round(m / SNAP) *
 const MONTH = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
 const DOW = new Intl.DateTimeFormat(undefined, { weekday: "short" });
 
+/** Colour for an occurrence: its own, else its calendar's. */
+export function occColor(o: Occurrence): string | null {
+  if (o.ev.color) return o.ev.color;
+  return o.ev.calendarId ? (useData.getState().tables.calendars.get(o.ev.calendarId)?.color ?? null) : null;
+}
+const evStyle = (o: Occurrence) => {
+  const c = occColor(o);
+  return c ? { ["--ev" as string]: c } : undefined;
+};
+const occRef = (o: Occurrence) => ({ date: o.date, start: o.start });
+
 function useRangeData(from: string, to: string) {
   const events = useData((s) => s.tables.events);
   const tasks = useData((s) => s.tables.tasks);
+  const calendars = useData((s) => s.tables.calendars);
   const ev = useData((s) => s.versions.events);
   const tv = useData((s) => s.versions.tasks);
+  const cv = useData((s) => s.versions.calendars);
   return useMemo(() => {
-    const occ = occurrences(events.values(), from, to);
+    const hidden = new Set([...calendars.values()].filter((c) => !c.visible || c.deletedAt).map((c) => c.id));
+    const occ = occurrences(events.values(), from, to, hidden);
     const due = new Map<string, Task[]>();
     for (const t of tasks.values()) {
       if (t.deletedAt || !t.dueDate || t.dueDate < from || t.dueDate > to) continue;
       (due.get(t.dueDate) ?? due.set(t.dueDate, []).get(t.dueDate)!).push(t);
     }
     return { occ, due };
-  }, [events, tasks, ev, tv, from, to]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [events, tasks, calendars, ev, tv, cv, from, to]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 export default function CalendarView({ view, date }: { view: View; date?: string }) {
@@ -97,7 +112,7 @@ export default function CalendarView({ view, date }: { view: View; date?: string
         <div className="cal-main">
           {view === "month" ? <MonthView day={day} onOpenDay={(dd) => go({ view: "day", date: dd })} /> : <TimeGrid dates={view === "week" ? weekDates(day) : [day]} />}
         </div>
-        {panel && <SchedulePanel />}
+        {panel && <SidePanel />}
       </div>
       <EventDialog />
     </>
@@ -112,7 +127,7 @@ type Drag =
   | { kind: "move"; occ: Occurrence; date: string; startMin: number; grab: number; moved: boolean }
   | { kind: "resize"; occ: Occurrence; endMin: number };
 
-function TimeGrid({ dates }: { dates: string[] }) {
+export function TimeGrid({ dates }: { dates: string[] }) {
   const { occ, due } = useRangeData(dates[0]!, dates[dates.length - 1]!);
   const scroller = useRef<HTMLDivElement>(null);
   const colsRef = useRef<HTMLDivElement>(null);
@@ -162,15 +177,13 @@ function TimeGrid({ dates }: { dates: string[] }) {
         const b = Math.max(d.from, d.to);
         openNewEvent(d.date, a, b - a < SNAP ? a + 60 : b);
       } else if (d.kind === "move") {
-        if (!d.moved) openEditEvent(d.occ.ev);
+        if (!d.moved) openEditEvent(d.occ.ev, occRef(d.occ));
         else {
-          // Moving an occurrence shifts the whole event (or series) by the same offset.
           const delta = atTime(d.date, d.startMin) - d.occ.start;
-          if (delta) patchRecord("events", d.occ.ev.id, { start: d.occ.ev.start + delta, end: d.occ.ev.end + delta }, "Move event");
+          if (delta) changeTimes(d.occ, d.occ.start + delta, d.occ.end + delta, "Move event");
         }
       } else {
-        const newEnd = atTime(d.occ.date, d.endMin);
-        patchRecord("events", d.occ.ev.id, { end: d.occ.ev.start + (newEnd - d.occ.start) }, "Resize event");
+        changeTimes(d.occ, d.occ.start, atTime(d.occ.date, d.endMin), "Resize event");
       }
     };
     window.addEventListener("pointermove", onMove);
@@ -205,7 +218,7 @@ function TimeGrid({ dates }: { dates: string[] }) {
           {dates.map((d) => (
             <div key={d} className="cal-allday-cell" onDoubleClick={() => openNewEvent(d, 0, 24 * 60, true)}>
               {allDay.filter((o) => o.date <= d && o.endDate >= d).map((o) => (
-                <button key={o.key + d} className="cal-chip" onClick={() => openEditEvent(o.ev)} style={o.ev.color ? { ["--ev" as string]: o.ev.color } : undefined}>
+                <button key={o.key + d} className="cal-chip" onClick={() => openEditEvent(o.ev, occRef(o))} style={evStyle(o)}>
                   {o.ev.recurrence && <Repeat size={10} />} {o.ev.title}
                 </button>
               ))}
@@ -265,11 +278,14 @@ function TimeGrid({ dates }: { dates: string[] }) {
                         height: Math.max(18, (len / 60) * HOUR - 2),
                         left: `calc(${(o.col / o.cols) * 100}% + 2px)`,
                         width: `calc(${100 / o.cols}% - 4px)`,
-                        ...(o.ev.color ? { ["--ev" as string]: o.ev.color } : {}),
+                        ...evStyle(o),
                       }}
+                      data-readonly={o.ev.calendarId ? "" : undefined}
                       onPointerDown={(e) => {
                         if (e.button !== 0) return;
                         e.stopPropagation();
+                        // Subscribed calendars are read-only: click opens details, no dragging.
+                        if (o.ev.calendarId) return openEditEvent(o.ev, occRef(o));
                         const { min } = pointToSlot(e.clientX, e.clientY);
                         update({ kind: "move", occ: o, date: d, startMin: minutesOfDay(o.start), grab: min - minutesOfDay(o.start), moved: false });
                       }}
@@ -280,13 +296,13 @@ function TimeGrid({ dates }: { dates: string[] }) {
                         {o.ev.recurrence && <Repeat size={10} className="faint" />}
                       </div>
                       {len >= 40 && <div className="cal-event-time">{formatTime(o.start)} – {formatTime(o.end)}</div>}
-                      <div
+                      {!o.ev.calendarId && <div
                         className="cal-resize"
                         onPointerDown={(e) => {
                           e.stopPropagation();
                           update({ kind: "resize", occ: o, endMin: minutesOfDay(o.start) + (o.end - o.start) / 60_000 });
                         }}
-                      />
+                      />}
                     </div>
                   );
                 })}
@@ -352,7 +368,7 @@ function MonthView({ day, onOpenDay }: { day: string; onOpenDay: (d: string) => 
             <button className="cal-month-num" onClick={() => onOpenDay(d)}>{parseLocalDate(d).getDate()}</button>
             {shown.slice(0, 4).map((s) =>
               s.kind === "ev" ? (
-                <button key={s.o.key} className="cal-month-ev" onClick={() => openEditEvent(s.o.ev)} style={s.o.ev.color ? { ["--ev" as string]: s.o.ev.color } : undefined}>
+                <button key={s.o.key} className="cal-month-ev" onClick={() => openEditEvent(s.o.ev, occRef(s.o))} style={evStyle(s.o)}>
                   <span className="cal-dot" />
                   {!s.o.ev.allDay && <span className="faint tabular">{formatTime(s.o.start)}</span>}
                   <span className="truncate">{s.o.ev.title}</span>
@@ -387,8 +403,8 @@ function SchedulePanel() {
       .slice(0, 60);
   }, [tasks, events, tv, ev, t0]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <aside className="cal-panel" aria-label="Tasks to schedule">
-      <div className="inspector-label" style={{ padding: "12px 12px 4px" }}>Drag onto the calendar to time-block</div>
+    <>
+      <div className="inspector-label" style={{ padding: "8px 12px 4px" }}>Drag onto the calendar to time-block</div>
       <div className="cal-panel-list">
         {list.map((t) => (
           <div key={t.id} className="cal-panel-task" draggable onDragStart={(e) => e.dataTransfer.setData(TASK_MIME, t.id)}>
@@ -400,6 +416,38 @@ function SchedulePanel() {
         ))}
         {!list.length && <div className="faint" style={{ padding: 12, fontSize: "var(--text-xs)" }}>Nothing left to schedule this week.</div>}
       </div>
+    </>
+  );
+}
+
+/** Moves/resizes an occurrence; for a recurring series, asks which occurrences to change. */
+function changeTimes(o: Occurrence, start: number, end: number, label: string) {
+  const ev = o.ev;
+  if (!ev.recurrence) {
+    patchRecord("events", ev.id, { start: ev.start + (start - o.start), end: ev.start + (start - o.start) + (end - start) }, label);
+    return;
+  }
+  askScope(label === "Move event" ? "Move recurring event" : "Resize recurring event", (scope) => {
+    if (scope === "all") patchRecord("events", ev.id, { start: ev.start + (start - o.start), end: ev.start + (start - o.start) + (end - start) }, label);
+    else editOccurrence(ev, o.date, { start, end }, scope, o.start);
+  });
+}
+
+// Remembered across day/week/month switches (each view remounts).
+let lastPanelTab: "tasks" | "calendars" = "tasks";
+
+function SidePanel() {
+  const [tab, setTabState] = useState<"tasks" | "calendars">(lastPanelTab);
+  const setTab = (t: "tasks" | "calendars") => {
+    lastPanelTab = t;
+    setTabState(t);
+  };
+  return (
+    <aside className="cal-panel" aria-label="Calendar side panel">
+      <div className="cal-panel-tabs">
+        <Segmented label="Panel" value={tab} onChange={setTab} options={[{ value: "tasks", label: "To schedule" }, { value: "calendars", label: "Calendars" }]} />
+      </div>
+      {tab === "tasks" ? <SchedulePanel /> : <CalendarsPanel />}
     </aside>
   );
 }

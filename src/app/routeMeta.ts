@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Calendar, FileText, FolderKanban, Hash, NotebookPen, Settings, Trash2, Waypoints } from "lucide-react";
+import { Calendar, CalendarCheck, FileText, FolderKanban, Hash, NotebookPen, Settings, Trash2, Waypoints } from "lucide-react";
 import { formatLongDate, parseLocalDate, today } from "@/domain/dates";
 import { useData } from "@/data/store";
 import { MODULES, PRIMARY_NAV, moduleById } from "./modules";
@@ -54,6 +54,8 @@ export function routeMeta(route: Route, getPageTitle: (id: string) => string | u
       return { title: getPageTitle(`project:${route.id}`) ?? "Project", icon: FolderKanban, parents: [{ title: "Projects", route: { kind: "projects" } }] };
     case "calendar":
       return { title: "Calendar", icon: Calendar, parents: [] };
+    case "planner":
+      return { title: "Planner", icon: CalendarCheck, parents: [] };
     case "module": {
       const m = moduleById(route.id) ?? MODULES[0]!;
       return { title: m.label, icon: m.icon, parents: [] };

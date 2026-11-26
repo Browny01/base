@@ -10,7 +10,13 @@
 
 Playwright builds and serves the production bundle (`vite build && vite preview` on :1421). If a preview server is already running on 1421 it is reused — rebuild first or stop it, otherwise tests run against stale code.
 
-## Covered now (Phase 2.5/3 additions)
+## Covered now (Phase 3 completion)
+
+- Unit (`phase3b.test.ts`): ICS parse (TZID across DST, RRULE/UNTIL/BYDAY, EXDATE, RECURRENCE-ID, all-day spans, cancelled), export folding + round-trip, recurrence until/count/exdates, availability and workload maths, occurrence edits (this / following) with undo, deletes, dependency index + cycle refusal, ICS import, subscription refresh keeping ids by UID and recording errors, portfolio across workspaces, areas through backup, focus sessions.
+- E2E (`phase3b.spec.ts`): bulk edit, matrix drag, dependencies, planner day + shutdown into daily note, planner week drag + year, single-occurrence edit, subscription via stubbed feed + hide + export, areas + roadmap + all workspaces, Home widget drag + focus.
+- Visual: `node scripts/phase3b-shots.mjs <dir> [dark|light]`.
+
+## Covered (Phase 2.5/3)
 
 - Unit: recurrence (intervals, weekdays, month-end clamping, leap years, DST ranges), link-preview parsing and YouTube URLs, graph building/orphans, calendar helpers (weeks, month grid, overlap packing, DST-stable recurring events, multi-day all-day), recurring completion + undo, page versions, daily notes, aliases, project progress, subtask index, timers, synced blocks, snapshot load + reconcile keeping concurrent edits, backup round-trip of projects/milestones/events/home layout.
 - E2E (`planning.spec.ts`): projects with keyboard, calendar drag-create + task drop + month + reload, recurring task, daily note + Home layout persistence, columns/YouTube paste/bookmark fallback/version history, graph + orphans filter, timer badge.
