@@ -18,6 +18,14 @@ import { occurrences } from "../calendar/events";
 import { ProjectRing } from "../projects/ProjectRing";
 import { ProgressBar } from "../projects/projectUi";
 import { useNow } from "@/app/shell/TimerBadge";
+import { goalIndex, habitStatsIndex, reviewSummary, getOrCreateDailyNote as dailyNote, patchRecord } from "@/data/store";
+import { promptFor, DEFAULT_PROMPTS, MOOD_LABELS, ENERGY_LABELS, periodOf } from "@/domain/journal";
+import { levelRank } from "@/domain/goals";
+import { describeTarget } from "@/domain/habits";
+import { HabitCheck, streakLabel } from "../habits/habitUi";
+import { Ring, pctLabel } from "../goals/goalUi";
+import { Scale } from "../journal/JournalBar";
+import { newEntry, openReview } from "../journal/journalActions";
 
 // ---------------------------------------------------------------------------
 // Registry and presets
@@ -40,15 +48,19 @@ const WIDGETS: WidgetDef[] = [
   { type: "pinned", title: "Pinned", render: () => <PinnedWidget /> },
   { type: "recent", title: "Recently edited", render: () => <RecentWidget /> },
   { type: "focus", title: "Focus", render: () => <FocusWidget /> },
+  { type: "habits", title: "Habits", render: () => <HabitsWidget /> },
+  { type: "goals", title: "Goal progress", render: () => <GoalsWidget /> },
+  { type: "journal", title: "Journal", render: () => <JournalWidget /> },
+  { type: "review", title: "Weekly review", render: () => <ReviewWidget /> },
 ];
 const widgetDef = (t: string) => WIDGETS.find((w) => w.type === t);
 
 const w = (type: string, span: 1 | 2 = 1): HomeWidget => ({ id: type, type, span });
 export const PRESETS: Record<string, { label: string; widgets: HomeWidget[] }> = {
   today: { label: "Today", widgets: [w("today"), w("agenda"), w("inbox"), w("daily"), w("deadlines", 2)] },
-  personal: { label: "Personal", widgets: [w("today"), w("daily"), w("pinned"), w("recent"), w("time", 2)] },
+  personal: { label: "Personal", widgets: [w("today"), w("habits"), w("journal"), w("goals"), w("pinned"), w("recent")] },
   business: { label: "Business", widgets: [w("projects", 2), w("deadlines"), w("agenda"), w("today"), w("time")] },
-  weekly: { label: "Weekly review", widgets: [w("week", 2), w("projects"), w("time"), w("deadlines", 2)] },
+  weekly: { label: "Weekly review", widgets: [w("review", 2), w("week", 2), w("goals"), w("habits"), w("projects"), w("time")] },
 };
 
 function useLayout() {
@@ -505,7 +517,7 @@ function PinnedWidget() {
 function RecentWidget() {
   const pages = useData((s) => s.tables.pages);
   const pv = useData((s) => s.versions.pages);
-  const list = useMemo(() => [...pages.values()].filter((p) => !p.deletedAt && !p.isTemplate).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 6), [pages, pv]); // eslint-disable-line react-hooks/exhaustive-deps
+  const list = useMemo(() => [...pages.values()].filter((p) => !p.deletedAt && !p.isTemplate && !p.private).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 6), [pages, pv]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       <Head title="Recently edited" onMore={() => navigate({ kind: "pages" })} />
@@ -555,6 +567,130 @@ function FocusWidget() {
           </Button>
         ))}
       </div>
+    </>
+  );
+}
+
+function HabitsWidget() {
+  const habits = useData((s) => s.tables.habits);
+  const hv = useData((s) => s.versions.habits);
+  useData((s) => s.versions.habitLogs);
+  const stats = habitStatsIndex();
+  const t = today();
+  const list = useMemo(
+    () => [...habits.values()].filter((h) => !h.deletedAt && !h.archivedAt && !h.pausedAt && (stats.get(h.id)?.dueToday || stats.get(h.id)?.doneToday)).sort((a, b) => a.sortKey - b.sortKey),
+    [habits, hv, stats], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const done = list.filter((h) => stats.get(h.id)?.doneToday).length;
+  return (
+    <>
+      <Head title="Habits" count={list.length ? list.length - done : undefined} onMore={() => navigate({ kind: "habits" })} moreLabel="All habits" />
+      {list.length ? (
+        <div className="home-list">
+          {list.slice(0, 8).map((h) => {
+            const s = stats.get(h.id)!;
+            return (
+              <div key={h.id} className="home-link home-habit" data-done={s.doneToday || undefined}>
+                <HabitCheck habit={h} value={s.valueToday} date={t} size={18} />
+                <button className="truncate grow home-habit-name" onClick={() => navigate({ kind: "habit", id: h.id })}>{h.name}</button>
+                <span className="faint tabular">{h.kind === "boolean" ? streakLabel(s.streak, s.unit) : `${s.valueToday}/${describeTarget(h)}`}</span>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="home-empty">No habits due today. <button className="home-more" onClick={() => navigate({ kind: "habits" })}>Set one up <ArrowRight size={12} /></button></div>
+      )}
+    </>
+  );
+}
+
+function GoalsWidget() {
+  const goals = useData((s) => s.tables.goals);
+  useData((s) => s.versions.goals);
+  useData((s) => s.versions.projects);
+  useData((s) => s.versions.tasks);
+  const idx = goalIndex();
+  const list = [...goals.values()]
+    .filter((g) => !g.deletedAt && !g.archivedAt && g.status === "active" && g.level !== "vision")
+    .sort((a, b) => levelRank(b.level) - levelRank(a.level) || (a.targetDate ?? "9999").localeCompare(b.targetDate ?? "9999"))
+    .slice(0, 6);
+  const t = today();
+  return (
+    <>
+      <Head title="Goal progress" onMore={() => navigate({ kind: "goals" })} moreLabel="Goals" />
+      {list.length ? (
+        <div className="home-list">
+          {list.map((g) => {
+            const r = idx.progress.get(g.id) ?? null;
+            return (
+              <button key={g.id} className="home-link" onClick={() => navigate({ kind: "goal", id: g.id })}>
+                <Ring ratio={r} color={g.color} size={15} />
+                <span className="truncate grow">{g.name}</span>
+                {g.targetDate && <span className="faint">{formatDueDate(g.targetDate, t)}</span>}
+                <span className="tabular faint">{pctLabel(r)}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="home-empty"><Target size={14} strokeWidth={1.75} /> No active goals. <button className="home-more" onClick={() => navigate({ kind: "goals" })}>Add one <ArrowRight size={12} /></button></div>
+      )}
+    </>
+  );
+}
+
+function JournalWidget() {
+  const prompts = useUi((s) => s.journalPrompts);
+  const pv = useData((s) => s.versions.pages);
+  const t = today();
+  const note = useMemo(() => dailyNoteFor(t), [t, pv]); // eslint-disable-line react-hooks/exhaustive-deps
+  const prompt = promptFor(t, prompts.length ? prompts : DEFAULT_PROMPTS);
+  const set = (patch: { mood?: number | null; energy?: number | null }, label: string) => patchRecord("pages", (note ?? dailyNote(t)).id, patch, label);
+  return (
+    <>
+      <Head title="Journal" onMore={() => navigate({ kind: "journal" })} moreLabel="Open" />
+      <p className="home-prompt">{prompt}</p>
+      <div className="home-journal-row">
+        <Button size="sm" variant="secondary" onClick={() => newEntry("entry", prompt)}><NotebookPen strokeWidth={1.75} /> Write</Button>
+        <Scale label="Mood" value={note?.mood} labels={MOOD_LABELS} onChange={(mood) => set({ mood }, "Set mood")} />
+      </div>
+      <div className="home-journal-row">
+        <span />
+        <Scale label="Energy" value={note?.energy} labels={ENERGY_LABELS} onChange={(energy) => set({ energy }, "Set energy")} />
+      </div>
+    </>
+  );
+}
+
+function ReviewWidget() {
+  const v = useData((s) => s.versions);
+  const t = today();
+  const { from, to } = periodOf("weekly", t);
+  const s = useMemo(() => reviewSummary(from, to), [from, to, v.tasks, v.habits, v.habitLogs, v.timeEntries, v.goals, v.projects, v.milestones]); // eslint-disable-line react-hooks/exhaustive-deps
+  const met = s.habits.reduce((a, h) => a + h.met, 0);
+  const expected = s.habits.reduce((a, h) => a + h.expected, 0);
+  const checkIns = s.goals.reduce((a, g) => a + g.checkIns.length, 0);
+  return (
+    <>
+      <Head title="Week in review" onMore={() => openReview("weekly")} moreLabel="Write weekly review" />
+      <div className="time-stats review-widget-stats">
+        <div><div className="stat-value tabular">{s.completedTasks.length}</div><div className="stat-label">Tasks done</div></div>
+        <div><div className="stat-value tabular">{expected ? `${Math.round((met / expected) * 100)}%` : "—"}</div><div className="stat-label">Habits kept</div></div>
+        <div><div className="stat-value tabular">{formatDuration(s.totalMs)}</div><div className="stat-label">Tracked</div></div>
+        <div><div className="stat-value tabular">{checkIns}</div><div className="stat-label">Goal check-ins</div></div>
+      </div>
+      {s.projects.filter((p) => p.completed).length > 0 && (
+        <div className="home-list" style={{ marginTop: 10 }}>
+          {s.projects.filter((p) => p.completed).slice(0, 4).map((p) => (
+            <button key={p.project.id} className="home-link" onClick={() => navigate({ kind: "project", id: p.project.id })}>
+              <span className="tag-dot" style={{ background: p.project.color }} />
+              <span className="truncate grow">{p.project.name}</span>
+              <span className="faint tabular">+{p.completed} done</span>
+            </button>
+          ))}
+        </div>
+      )}
     </>
   );
 }

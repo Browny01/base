@@ -1,5 +1,18 @@
 # Progress
 
+## 2026-11-26 — Phase 4: personal OS
+
+**New:** Goals (`g l`): goal tree with progress rings, sub-goals inline, Goals / Life roadmap toggle, In progress / All / Archived. Goal page: level, status, category, parent, dates, measure (baseline/current/target/unit), key results, sub-goals, linked projects (or "New project for this goal"), linked habits, motivation, alternative pathways, notes, check-ins with history, change log.
+Habits (`g b`): Today grid (7 days, tap any day, count/duration progress rings, streak, 30-day rate), All habits table, Routines. Habit page: stats, year heatmap, settings (type, target, schedule, rest days, reminder, category, goal), last 14 days with values and notes, timer for duration habits. Routines: templates, editor (steps, minutes, linked habit, reorder), runner with step countdown; finishing logs linked habits.
+Journal (`g j`): today's prompt, mood/energy for today with a 30-day trend, entries by month (daily notes, entries, reviews), private entries blurred. "New entry" menu for six entry types and weekly/monthly/quarterly/yearly reviews. Journal pages show mood, energy and a private toggle; reviews show a live summary and "Insert summary".
+Home: Habits, Goal progress, Journal and Week in review widgets; Personal and Weekly review presets use them. Palette: goals and habits searchable; New goal / habit / journal entry, Weekly review, Monthly review. Settings → Journal: prompts, private by default, blur previews.
+
+**Fixed in review:** back-filled habit days before the habit's creation didn't count; private entries still appeared in Home "Recently edited" and in sidebar Recent; the habit settings form wrapped button groups in `<label>`, giving every weekday button the accessible name "Days"; review pages showed a "Pages" breadcrumb.
+
+**Verified:** 102 unit tests, 37 e2e tests, 6 Rust tests (schema v6); reload of a 60k-record workspace 282 ms; screenshots of goals, goal, life roadmap, habits, habit, routine editor and runner, journal, weekly review and both Home presets in light and dark.
+
+**Limitations:** private entries are hidden, not encrypted. Habit reminders fire only while Base is running. Goals can't depend on other goals.
+
 ## 2026-11-26 — Phase 3 completed
 
 **New:** Planner (`g w`): Day (plan with estimates, capacity bar = estimates vs free working time after meetings, suggestions, single-day timeline to time-block, Focus 25 min, Shut down day → moves unfinished tasks and writes a summary + reflection into today's note), Week (8 columns: unscheduled + Mon–Sun with per-day capacity; drag to plan), Year (12-month heatmap, milestones ringed). Settings → Planning: working hours/days, keep running in background (desktop).

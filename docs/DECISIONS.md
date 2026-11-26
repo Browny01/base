@@ -64,4 +64,14 @@ Short ADRs. Newest last. Change a decision by adding a new entry that supersedes
 
 **D-032 · Desktop keeps running in the tray by default** so reminders, focus timers and calendar refresh work with the window closed; one setting turns it off.
 
+**D-033 · Journal entries and reviews are pages.** A `journalKind` (+ `journalDate`, `mood`, `energy`, `private`) on an ordinary page gives entries the editor, links, backlinks, versions, attachments and search without a second document model. Daily notes count as daily entries.
+
+**D-034 · Reviews compute their summary live and snapshot on request.** The review page shows what happened in its period from existing records (no copies, no AI). "Insert summary" appends a text snapshot through the editor so the review keeps a record even if the data later changes.
+
+**D-035 · Habit logs are one row per habit per day** (`habitLogs`), so a year of a daily habit is 365 small rows, indexed in memory by habit and date and cached per table version. Streak rules (rest days per week, weekly targets, paused days, in-progress today) live in one pure function.
+
+**D-036 · Goal progress is derived, never stored.** Achieved = 100%; otherwise metric, else key results, else the mean of sub-goals and linked projects. Check-ins are the history; the metric holds only the current value. Deleting a goal lifts its sub-goals and unlinks projects and habits in one undoable step.
+
+**D-037 · "Private" means hidden, not encrypted.** Private entries are excluded from the search index, palette, recents, the Pages list and Home, and blurred in the Journal. The UI and SECURITY.md say plainly that they are not encrypted.
+
 **D-013 · Example workspaces are not seeded.** First run creates one "Personal" workspace with a welcome page and three starter tasks. Business workspaces (Systemly, Bridge, …) are created by the user.

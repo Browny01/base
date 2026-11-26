@@ -1,4 +1,5 @@
-import { useData } from "./store";
+import { habitStatsIndex, tapHabit, useData } from "./store";
+import { today } from "@/domain/dates";
 import { notify } from "./platform";
 import { toast } from "@/state/toasts";
 import { navigate, setSelection, useUi } from "@/state/ui";
@@ -68,4 +69,52 @@ export function startReminders() {
     }
   });
   plan();
+}
+
+/**
+ * Habit reminders: at a habit's reminder time on a scheduled day, if it isn't
+ * done yet. Re-planned when habits or logs change and at midnight.
+ */
+let habitTimer: ReturnType<typeof setTimeout> | undefined;
+
+function planHabits() {
+  clearTimeout(habitTimer);
+  const { tables } = useData.getState();
+  const now = new Date();
+  const day = today(now);
+  const stats = habitStatsIndex();
+  let next = Infinity;
+  for (const h of tables.habits.values()) {
+    if (!h.reminderTime || h.deletedAt || h.archivedAt || h.pausedAt) continue;
+    const [hh, mm] = h.reminderTime.split(":").map(Number);
+    const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh ?? 9, mm ?? 0).getTime();
+    const key = `habit:${h.id}:${day}`;
+    if (fired.has(key)) continue;
+    const s = stats.get(h.id);
+    if (!s?.dueToday) continue;
+    if (at <= now.getTime()) {
+      if (now.getTime() - at < MISSED_WINDOW) {
+        fired.add(key);
+        saveFired();
+        void notify("Habit reminder", h.name);
+        toast({ title: h.name, description: "Habit reminder", duration: 15_000, action: { label: "Done", run: () => tapHabit(h.id, day) } });
+      }
+    } else next = Math.min(next, at);
+  }
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 5).getTime();
+  next = Math.min(next, midnight);
+  habitTimer = setTimeout(planHabits, Math.min(MAX_DELAY, next - now.getTime() + 50));
+}
+
+export function startHabitReminders() {
+  let hv = -1;
+  let lv = -1;
+  useData.subscribe((s) => {
+    if (s.versions.habits !== hv || s.versions.habitLogs !== lv) {
+      hv = s.versions.habits;
+      lv = s.versions.habitLogs;
+      planHabits();
+    }
+  });
+  planHabits();
 }

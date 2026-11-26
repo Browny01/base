@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   ArrowLeft, ArrowRight, Columns2, Download, FilePlus, Focus, Inbox, Keyboard, Moon, PanelLeft, PanelRight,
   Plus, Settings, Sun, SunMoon, Undo2, Redo2, X, Zap, Trash2, Archive, NotebookPen, Waypoints, CalendarDays, FolderKanban, FileStack, Timer,
+  Target, Repeat, ListChecks, BookOpenText,
 } from "lucide-react";
 import {
   focusedTab, currentRoute, goBack, goForward, navigate, openTab, setAppearance, toggleFocusMode,
@@ -11,6 +12,7 @@ import { createBackup, createPage, createPageFromTemplate, exportWorkspaceJson, 
 import { BUILTIN_TEMPLATES } from "@/domain/templates";
 import { toast } from "@/state/toasts";
 import type { Route } from "./routes";
+import { newEntry, openReview } from "@/modules/journal/journalActions";
 
 /**
  * Application commands. One definition feeds the command palette, keyboard
@@ -120,7 +122,23 @@ export function getCommands(): Command[] {
       id: `tpl-${p.id}`, label: `New page: ${p.title || "Untitled template"}`, group: "Create" as const, icon: FileStack, keywords: "template",
       run: () => navigate({ kind: "page", id: createPageFromTemplate(p.doc ?? { type: "doc", content: [] }).id }),
     })),
-    { id: "stop-timer", label: "Stop timer", group: "General", icon: Timer, keywords: "time tracking", run: stopTimer },
+    { id: "goals", label: "Open goals", group: "Navigate", icon: Target, shortcut: "go-goals", keywords: "ambitions okr vision", run: () => navigate({ kind: "goals" }) },
+    { id: "life-roadmap", label: "Open life roadmap", group: "Navigate", icon: Target, keywords: "goals years ambitions", run: () => navigate({ kind: "goals", view: "roadmap" }) },
+    { id: "new-goal", label: "New goal", group: "Create", icon: Target, keywords: "create ambition", run: () => {
+      navigate({ kind: "goals" });
+      requestAnimationFrame(() => window.dispatchEvent(new CustomEvent("base:new", { cancelable: true })));
+    } },
+    { id: "habits", label: "Open habits", group: "Navigate", icon: Repeat, shortcut: "go-habits", keywords: "streak tracker", run: () => navigate({ kind: "habits" }) },
+    { id: "routines", label: "Open routines", group: "Navigate", icon: ListChecks, keywords: "morning evening checklist", run: () => navigate({ kind: "habits", view: "routines" }) },
+    { id: "new-habit", label: "New habit", group: "Create", icon: Repeat, keywords: "create streak", run: () => {
+      navigate({ kind: "habits" });
+      requestAnimationFrame(() => window.dispatchEvent(new CustomEvent("base:new", { cancelable: true })));
+    } },
+    { id: "journal", label: "Open journal", group: "Navigate", icon: BookOpenText, shortcut: "go-journal", keywords: "diary reflection mood", run: () => navigate({ kind: "journal" }) },
+    { id: "new-entry", label: "New journal entry", group: "Create", icon: BookOpenText, keywords: "diary write reflection", run: () => newEntry() },
+    { id: "weekly-review", label: "Weekly review", group: "Create", icon: BookOpenText, keywords: "reflect retrospective week", run: () => openReview("weekly") },
+    { id: "monthly-review", label: "Monthly review", group: "Create", icon: BookOpenText, keywords: "reflect retrospective month", run: () => openReview("monthly") },
+    { id: "stop-timer", label: "Stop timer", group: "General", icon: Timer, keywords: "time tracking", run: () => stopTimer() },
     { id: "trash", label: "Open trash", group: "Navigate", icon: Trash2, keywords: "deleted restore bin", run: () => navigate({ kind: "trash" }) },
     { id: "backup", label: "Back up now", group: "Data", icon: Archive, keywords: "snapshot save", run: () => void createBackup("manual").then(() => toast({ title: "Backup created", tone: "success" })) },
     { id: "backups", label: "Manage backups", group: "Data", icon: Archive, keywords: "restore import", run: () => navigate({ kind: "settings", section: "data" }) },

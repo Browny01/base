@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as RDialog from "@radix-ui/react-dialog";
-import { CircleCheck, Clock, CornerDownLeft, FileSearch, FileText, FolderKanban, Hash, Search, Trash2 } from "lucide-react";
+import { CircleCheck, Clock, CornerDownLeft, FileSearch, FileText, FolderKanban, Hash, Repeat, Search, Target, Trash2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useUi, navigate, openTab } from "@/state/ui";
 import { useData } from "@/data/store";
@@ -29,7 +29,7 @@ interface Item {
   score?: number;
 }
 
-const GROUP_ORDER = ["Recent", "Navigate", "Create", "Projects", "Pages", "Content", "Tags", "Tasks", "Layout", "Appearance", "Data", "General"];
+const GROUP_ORDER = ["Recent", "Navigate", "Create", "Projects", "Goals", "Habits", "Pages", "Content", "Tags", "Tasks", "Layout", "Appearance", "Data", "General"];
 const PER_GROUP = 8;
 
 function Highlight({ text, indices }: { text: string; indices?: number[] }): ReactNode {
@@ -110,7 +110,7 @@ function PaletteBody({ mode, onClose }: { mode: "all" | "goto"; onClose: () => v
 
     if (!q) {
       for (const r of recent.slice(0, 5)) {
-        if (r.kind === "page" && !tables.pages.get(r.id)) continue;
+        if (r.kind === "page" && (!tables.pages.get(r.id) || tables.pages.get(r.id)!.private)) continue;
         const meta = routeMeta(r, pageTitleOf);
         out.push({ id: `recent:${routeKey(r)}`, label: meta.title, group: "Recent", icon: r.kind === "page" ? FileText : Clock, route: r });
       }
@@ -132,7 +132,7 @@ function PaletteBody({ mode, onClose }: { mode: "all" | "goto"; onClose: () => v
     // worker-backed index (see docs/PERFORMANCE.md).
     let pageHits = 0;
     for (const p of tables.pages.values()) {
-      if (p.deletedAt) continue;
+      if (p.deletedAt || p.private) continue;
       const title = pageTitle(p.title);
       let m = fuzzyMatch(q, title);
       // Aliases match too; highlight only applies to the title.
@@ -150,6 +150,16 @@ function PaletteBody({ mode, onClose }: { mode: "all" | "goto"; onClose: () => v
       const m = fuzzyMatch(q, pr.name);
       if (m) out.push({ id: `project:${pr.id}`, label: pr.name, group: "Projects", icon: FolderKanban, route: { kind: "project", id: pr.id }, score: m.score + 50, indices: m.indices });
     }
+    for (const g of tables.goals.values()) {
+      if (g.deletedAt) continue;
+      const m = fuzzyMatch(q, g.name);
+      if (m) out.push({ id: `goal:${g.id}`, label: g.name, group: "Goals", icon: Target, route: { kind: "goal", id: g.id }, score: m.score + 40, indices: m.indices });
+    }
+    for (const h of tables.habits.values()) {
+      if (h.deletedAt) continue;
+      const m = fuzzyMatch(q, h.name);
+      if (m) out.push({ id: `habit:${h.id}`, label: h.name, group: "Habits", icon: Repeat, route: { kind: "habit", id: h.id }, score: m.score + 40, indices: m.indices });
+    }
     for (const tag of tables.tags.values()) {
       if (tag.deletedAt) continue;
       const m = fuzzyMatch(q, tag.name);
@@ -158,7 +168,7 @@ function PaletteBody({ mode, onClose }: { mode: "all" | "goto"; onClose: () => v
     if (contentHits.q === q) {
       const titled = new Set(out.filter((o) => o.group === "Pages").map((o) => o.id));
       for (const h of contentHits.hits) {
-        if (h.kind !== "page" || titled.has(`page:${h.id}`) || !tables.pages.get(h.id)) continue;
+        if (h.kind !== "page" || titled.has(`page:${h.id}`) || !tables.pages.get(h.id) || tables.pages.get(h.id)!.private) continue;
         out.push({ id: `content:${h.id}`, label: h.title, sub: h.snippet, group: "Content", icon: FileSearch, route: { kind: "page", id: h.id }, score: h.score });
       }
     }

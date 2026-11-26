@@ -23,7 +23,7 @@ function post(msg: SearchRequest) {
 function reindexAll() {
   const { tables } = useData.getState();
   const docs: SearchDoc[] = [];
-  for (const p of tables.pages.values()) if (!p.deletedAt) docs.push(pageDoc(p));
+  for (const p of tables.pages.values()) if (!p.deletedAt && !p.private) docs.push(pageDoc(p));
   for (const t of tables.tasks.values()) if (!t.deletedAt) docs.push(taskDoc(t));
   post({ type: "reset", docs });
 }
@@ -43,7 +43,7 @@ export function startSearchIndex() {
       if (c.table !== "pages" && c.table !== "tasks") continue;
       const rec = c.after;
       const id = (c.after ?? c.before)!.id;
-      if (!rec || rec.deletedAt) removes.push(id);
+      if (!rec || rec.deletedAt || (c.table === "pages" && (rec as Page).private)) removes.push(id);
       else upserts.push(c.table === "pages" ? pageDoc(rec as Page) : taskDoc(rec as Task));
     }
     if (upserts.length) post({ type: "upsert", docs: upserts });

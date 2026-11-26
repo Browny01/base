@@ -11,7 +11,9 @@ import { initData, reloadTable, scheduleAutoBackup, watchCacheWrites } from "./d
 import { startSearchIndex } from "./data/search";
 import { startReminders } from "./data/reminders";
 import { createDefaultAdapter } from "./data";
-import { watchAppearance } from "./state/ui";
+import { setRecentFilter, watchAppearance } from "./state/ui";
+import { getRecord } from "./data/store";
+import { startHabitReminders } from "./data/reminders";
 import { isTauri } from "./data/tauri";
 import { isMac } from "./app/shortcuts";
 import { toast } from "./state/toasts";
@@ -37,6 +39,8 @@ if (isCaptureWindow) {
   void initData(createDefaultAdapter()).then(() => {
     startSearchIndex();
     startReminders();
+    startHabitReminders();
+    setRecentFilter((r) => r.kind !== "page" || !getRecord("pages", r.id)?.private);
     watchCacheWrites();
     void import("./modules/calendar/CalendarsPanel").then((m) => m.startCalendarSync());
     if (isTauri()) void listenForDesktopEvents();

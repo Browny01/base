@@ -10,7 +10,13 @@
 
 Playwright builds and serves the production bundle (`vite build && vite preview` on :1421). If a preview server is already running on 1421 it is reused — rebuild first or stop it, otherwise tests run against stale code.
 
-## Covered now (Phase 3 completion)
+## Covered now (Phase 4)
+
+- Unit (`phase4.test.ts`): habit streaks (daily, weekdays, N× a week, rest days, paused, quantities, back-filled days, today in progress), 30-day consistency, tap cycling; goal metric ratios (incl. decreasing), roll-up through key results, sub-goals and projects, descendant guard; review periods, previous period, prompts; store: goal hierarchy following project tasks, check-ins, delete + undo, habit logging and undo, duration timers, routines logging habits in one undo step, one review per period, period summary, backup round-trip with remapped ids (incl. routine step habit ids).
+- E2E (`phase4.spec.ts`): goal tree + key results + check-in + roll-up + linked project + life roadmap; habits tap/count, streak survives reload, routine logs linked habit; habit detail heatmap and settings; journal entries, privacy (palette and pages list) and mood; weekly review summary + insert + one-per-week; Home Personal preset.
+- Visual: `node scripts/phase4-shots.mjs <dir> [dark|light]`.
+
+## Covered (Phase 3 completion)
 
 - Unit (`phase3b.test.ts`): ICS parse (TZID across DST, RRULE/UNTIL/BYDAY, EXDATE, RECURRENCE-ID, all-day spans, cancelled), export folding + round-trip, recurrence until/count/exdates, availability and workload maths, occurrence edits (this / following) with undo, deletes, dependency index + cycle refusal, ICS import, subscription refresh keeping ids by UID and recording errors, portfolio across workspaces, areas through backup, focus sessions.
 - E2E (`phase3b.spec.ts`): bulk edit, matrix drag, dependencies, planner day + shutdown into daily note, planner week drag + year, single-occurrence edit, subscription via stubbed feed + hide + export, areas + roadmap + all workspaces, Home widget drag + focus.

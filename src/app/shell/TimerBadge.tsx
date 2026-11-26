@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Square, Target, Timer } from "lucide-react";
-import { getRecord, patchRecord, runningEntry, stopTimer, useData } from "@/data/store";
+import { getRecord, runningEntry, stopTimer, useData } from "@/data/store";
 import { notify } from "@/data/platform";
 import { toast } from "@/state/toasts";
 import { formatClock } from "@/domain/calendar";
@@ -29,14 +29,15 @@ export function TimerBadge() {
   useEffect(() => {
     if (!entry || !plannedEnd || now < plannedEnd || finished.current === entry.id) return;
     finished.current = entry.id;
-    patchRecord("timeEntries", entry.id, { end: plannedEnd }, "Finish focus session", { undoable: false });
+    stopTimer(plannedEnd, { undoable: false, label: "Finish focus session" });
     void notify("Focus session complete", `${entry.plannedMin} minutes done. Take a short break.`);
     toast({ title: "Focus session complete", description: "Take a 5-minute break.", tone: "success" });
   }, [entry, plannedEnd, now]);
   if (!entry) return null;
   const task = entry.taskId ? getRecord("tasks", entry.taskId) : undefined;
   const project = entry.projectId ? getRecord("projects", entry.projectId) : undefined;
-  const label = task?.title ?? project?.name ?? (entry.note || "Timer");
+  const habit = entry.habitId ? getRecord("habits", entry.habitId) : undefined;
+  const label = task?.title ?? habit?.name ?? project?.name ?? (entry.note || "Timer");
   return (
     <div className="timer-badge" role="timer" aria-label={`Timer running for ${label}`}>
       <button
@@ -48,7 +49,7 @@ export function TimerBadge() {
         <span className="tabular">{plannedEnd ? formatClock(Math.max(0, plannedEnd - now)) : formatClock(now - entry.start)}</span>
         <span className="truncate timer-badge-label">{label}</span>
       </button>
-      <button className="timer-badge-stop" aria-label="Stop timer" onClick={stopTimer}>
+      <button className="timer-badge-stop" aria-label="Stop timer" onClick={() => stopTimer()}>
         <Square size={10} fill="currentColor" strokeWidth={0} />
       </button>
     </div>

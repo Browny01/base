@@ -12,6 +12,7 @@ import { PaneBody, PaneHeader } from "@/app/shell/Pane";
 import { deletePage } from "@/app/shell/Sidebar";
 import { newPage } from "@/app/actions";
 import { BlockEditor, type BlockEditorHandle } from "./editor/BlockEditor";
+import { JournalBar } from "../journal/JournalBar";
 
 const TITLE_SAVE_DELAY = 350;
 
@@ -151,6 +152,7 @@ export function DocumentView({ page, scrollKey, extraActions }: { page: Page; sc
             <span>Edited {formatRelativeTime(page.updatedAt)} · {words.toLocaleString()} {words === 1 ? "word" : "words"}</span>
             <TagsRow pageId={id} />
           </div>
+          {(page.journalKind || page.dailyDate) && <JournalBar page={page} onInsert={(nodes) => editor.current?.append(nodes)} />}
           {page.isTemplate && <div className="template-banner">Template · insert it from the / menu, or use “New page from this template”</div>}
           <BlockEditor
             pageId={id}

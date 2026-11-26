@@ -23,6 +23,7 @@ const SECTIONS = [
   { id: "workspaces", label: "Workspaces" },
   { id: "sidebar", label: "Sidebar" },
   { id: "planning", label: "Planning" },
+  { id: "journal", label: "Journal" },
   { id: "keyboard", label: "Keyboard" },
   { id: "data", label: "Data & storage" },
   { id: "about", label: "About" },
@@ -164,6 +165,41 @@ function PlanningSettings() {
   );
 }
 
+function JournalSettings() {
+  const prompts = useUi((s) => s.journalPrompts);
+  const blur = useUi((s) => s.blurPrivate);
+  const priv = useUi((s) => s.privateByDefault);
+  const [text, setText] = useState(prompts.join("\n"));
+  return (
+    <>
+      <h2 className="settings-h">Journal</h2>
+      <p className="settings-intro">
+        Private entries are kept out of search, the command palette, recents and Home, and their previews are blurred.
+        They are stored like the rest of your data and are not encrypted.
+      </p>
+      <div className="settings-group">
+        <Row label="New entries are private" description="You can change it per entry.">
+          <Switch checked={priv} label="New entries are private" onChange={(v) => useUi.setState({ privateByDefault: v })} />
+        </Row>
+        <Row label="Blur private previews" description="Show private entries' text only when you hover or open them.">
+          <Switch checked={blur} label="Blur private previews" onChange={(v) => useUi.setState({ blurPrivate: v })} />
+        </Row>
+      </div>
+      <h3 className="settings-h" style={{ fontSize: "var(--text-md)", marginTop: "var(--space-6)" }}>Daily prompts</h3>
+      <p className="settings-intro">One prompt per line. Home and new entries show a different one each day. Leave empty to use the built-in prompts.</p>
+      <textarea
+        className="input settings-textarea"
+        rows={8}
+        value={text}
+        aria-label="Journal prompts"
+        placeholder="What would make today a good day?"
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => useUi.setState({ journalPrompts: text.split("\n").map((l) => l.trim()).filter(Boolean) })}
+      />
+    </>
+  );
+}
+
 function SidebarSettings() {
   const hidden = useUi((s) => s.hiddenModules);
   return (
@@ -172,7 +208,7 @@ function SidebarSettings() {
       <p className="settings-intro">Hide modules you don't use. Right-click a section heading to reorder it.</p>
       <div className="settings-group">
         {MODULES.map((m) => (
-          <Row key={m.id} label={m.label} description={`Planned for phase ${m.phase}`}>
+          <Row key={m.id} label={m.label} description={m.phase ? `Planned for phase ${m.phase}` : m.description}>
             <Switch checked={!hidden.includes(m.id)} label={`Show ${m.label}`} onChange={() => toggleModuleHidden(m.id)} />
           </Row>
         ))}
@@ -345,6 +381,7 @@ export default function SettingsView({ section = "appearance", scrollKey }: { se
     workspaces: <Workspaces />,
     sidebar: <SidebarSettings />,
     planning: <PlanningSettings />,
+    journal: <JournalSettings />,
     keyboard: <Keyboard />,
     data: <DataSettings />,
     about: <About />,

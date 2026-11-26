@@ -55,6 +55,12 @@ interface UiState {
   workHours: { start: number; end: number; days: number[] };
   /** Desktop: closing the window hides Base to the tray so reminders keep firing. */
   runInBackground: boolean;
+  /** Journal: custom daily prompts (empty = built-in prompts) and privacy. */
+  journalPrompts: string[];
+  /** Blur previews of private entries until hovered or opened. */
+  blurPrivate: boolean;
+  /** New journal entries start private. */
+  privateByDefault: boolean;
   /** Transient (not persisted) */
   selection: Selection | null;
   paletteOpen: false | "all" | "goto";
@@ -86,6 +92,9 @@ export const useUi = create<UiState>()(
       focusMode: false,
       workHours: { start: 9 * 60, end: 17 * 60, days: [1, 2, 3, 4, 5] },
       runInBackground: true,
+      journalPrompts: [] as string[],
+      blurPrivate: true,
+      privateByDefault: false,
       selection: null as Selection | null,
       paletteOpen: false as UiState["paletteOpen"],
       captureOpen: false,
@@ -121,13 +130,28 @@ function updateTab(id: string, fn: (t: Tab) => Tab) {
   set((s) => ({ tabs: s.tabs.map((t) => (t.id === id ? fn(t) : t)) }));
 }
 
+let recentFilter: (r: Route) => boolean = () => true;
+
+/** Drops a route from recents (e.g. a page that just became private). */
+export function forgetRecent(route: Route) {
+  set((s) => ({ recent: s.recent.filter((r) => !sameRoute(r, route)) }));
+}
+/** Lets the data layer keep some routes (private journal pages) out of recents. */
+export function setRecentFilter(fn: (r: Route) => boolean) {
+  recentFilter = fn;
+}
+
 function pushRecent(input: Route) {
-  if (input.kind === "settings") return;
+  if (input.kind === "settings" || !recentFilter(input)) return;
   // Sub-views (project tabs, calendar dates) collapse into one recent entry.
   const route: Route =
     input.kind === "project" ? { kind: "project", id: input.id }
     : input.kind === "calendar" ? { kind: "calendar" }
     : input.kind === "planner" ? { kind: "planner" }
+    : input.kind === "goals" ? { kind: "goals" }
+    : input.kind === "habits" ? { kind: "habits" }
+    : input.kind === "journal" ? { kind: "journal" }
+    : input.kind === "habit" || input.kind === "goal" ? input
     : input.kind === "daily" ? { kind: "daily" }
     : input;
   set((s) => ({ recent: [route, ...s.recent.filter((r) => !sameRoute(r, route))].slice(0, 12) }));

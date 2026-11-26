@@ -79,6 +79,8 @@
   --inspector-max: 520px;
   --content-max: 1080px;
   --doc-max: 720px;
+  --heat-cell: 12px;
+  --habit-cell: 26px;
 
   /* ---- Motion -------------------------------------------------------- */
   --dur-press: 80ms;
@@ -163,6 +165,8 @@
   --priority-high: #e08a2b;
   --priority-medium: #8a8a96;
   --priority-low: #b4b4bd;
+  --mood: var(--accent);
+  --energy: var(--warning);
 
   --shadow-xs: 0 1px 1px rgb(0 0 0 / 0.04);
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.05), 0 0 0 1px rgb(0 0 0 / 0.04);

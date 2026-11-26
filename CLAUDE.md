@@ -10,7 +10,7 @@ Full product spec: `docs/PRODUCT.md`. Don't reload it unless the task needs prod
 - `npm run desktop:dev` — Tauri desktop app (needs Rust + WebKitGTK on Linux)
 - `npm run typecheck` · `npm test` (Vitest) · `npm run e2e` (Playwright, builds first)
 - `cargo test --manifest-path src-tauri/Cargo.toml` — SQLite layer tests
-- `node scripts/editor-shots.mjs <dir> [dark|light]` / `node scripts/phase3-shots.mjs` / `node scripts/phase3b-shots.mjs <dir> [dark|light]` — drive the editor / projects, calendar, embeds, graph, Home for screenshots
+- `node scripts/editor-shots.mjs <dir> [dark|light]` / `node scripts/phase3-shots.mjs` / `node scripts/phase3b-shots.mjs <dir> [dark|light]` / `node scripts/phase4-shots.mjs <dir> [dark|light]` — drive the editor / projects, calendar, embeds, graph, Home for screenshots
 - `node scripts/screenshots.mjs <dir>` — light/dark screenshots of key screens (needs `npx vite preview --port 1421` running)
 
 ## Layout
@@ -32,6 +32,8 @@ Full product spec: `docs/PRODUCT.md`. Don't reload it unless the task needs prod
 - Schema changes: add a new IndexedDB migration in `src/data/idb.ts` **and** a new SQLite migration in `src-tauri/src/db.rs`. Never edit a shipped migration.
 - Playwright reuses a running preview on :1421 — run `npx vite build` first or tests hit stale code.
 - Menus/popovers must stay above dialogs (`--z-dropdown` > `--z-dialog`); anything opened inside a dialog relies on it.
+- Don't wrap button groups or several controls in `<label>`; it labels the first button. Use a div + span and `aria-label`s.
+- Private journal pages (`page.private`) must stay out of search, palette, recents and Home lists.
 - Never add a CSS class that may collide with library internals (`.vlist` broke KaTeX); prefer specific names.
 - Derived per-row data must come from a cached index (see `subtaskStats`), never a scan inside a row selector.
 - Lists that can grow past a few hundred rows must be virtualised (`@tanstack/react-virtual`).

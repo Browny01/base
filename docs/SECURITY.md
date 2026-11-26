@@ -19,6 +19,7 @@
 - **Notifications:** desktop uses a Base command (no JS notification permission); browser asks for permission the first time a reminder fires.
 - **Maths:** KaTeX renders with `throwOnError: false`; its output is generated markup, not user HTML. The dialog preview uses `dangerouslySetInnerHTML` on KaTeX output only.
 - **Capture window:** same capability set as the main window; it can only create captures and hide itself.
+- **Private journal entries** are kept out of the search index, command palette, recents, the Pages list and Home, and their previews are blurred. They are stored like everything else and are **not encrypted**; the Settings → Journal page says so.
 - **Data at rest** is **not encrypted** — it relies on OS account and disk encryption. Base makes no encryption claims.
 - **Secrets:** none exist yet. `.env*` is git-ignored.
 

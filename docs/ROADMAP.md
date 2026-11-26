@@ -28,9 +28,11 @@ Completed in the Phase 3 follow-up: areas (Workspace → Area → Project), road
 
 Still outside Phase 3 (by design): two-way Google Calendar/CalDAV sync (needs OAuth app registration / credentials → Phase 7), task assignment to people (needs People, Phase 6), reminders in the *browser* build while the tab is closed (needs a push server), task templates beyond page templates.
 
-## Phase 4 — Personal OS
+## Phase 4 — Personal OS ✓
 
-Goals hierarchy, habits and routines, journal and reviews (auto-surfaced activity), life roadmap.
+Goals: hierarchy (life vision → long-term → yearly → quarterly → monthly), quantitative (baseline → target) and qualitative goals, key results, check-ins kept as history, linked projects and habits, progress roll-up (metric → key results → sub-goals + linked projects), categories, statuses (incl. opportunity), motivation, alternative pathways, archive · Life roadmap across years, one lane per category · Habits: yes/no, count and duration; daily, specific weekdays or N× a week; targets, rest days, pause, archive, reminders, notes per day, streaks, 30/90-day consistency, year heatmap, back-filling, timers for duration habits · Routines: ordered steps with durations, step-linked habits, run mode with per-step countdown, templates (morning, evening, study, weekly review) · Journal: daily notes plus entries (free-form, gratitude, decision, achievement, lesson, personal milestone), daily prompts (custom list), mood and energy with a 30-day trend, private entries · Reviews: weekly/monthly/quarterly/yearly, one per period, with a live summary of completed tasks, milestones, projects, habit consistency, tracked time, goal progress and mood, insertable as text · Home: Habits, Goal progress, Journal, Week in review widgets.
+
+Not in Phase 4: goal-to-goal dependencies (goals link to projects, whose tasks already support dependencies), time-allocation vs intended priorities (Insights, Phase 6), encryption of private entries (needs a key-management design; see SECURITY.md), habit reminders while Base is closed (desktop tray covers it; browser needs a push server).
 
 ## Phase 5 — Custom databases
 

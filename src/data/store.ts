@@ -2,7 +2,12 @@ import { create } from "zustand";
 import type {
   Activity, Area, BackupMeta, CalendarEvent, Capture, CaptureKind, DocNode, EntityType, ExternalCalendar, HomeWidget, Id, Milestone, Page,
   PageVersion, Project, Relation, SyncedBlock, Tag, Task, TableMap, TableName, TimeEntry, Workspace,
+  Goal, Habit, HabitLog, JournalKind, Routine,
 } from "@/domain/types";
+import { goalProgress, type GoalContext } from "@/domain/goals";
+import { habitStats, nextTapValue, type HabitStats } from "@/domain/habits";
+import { journalTemplate, isReview, kindLabel, periodLabel, periodOf } from "@/domain/journal";
+import { buildReview, type ReviewSummary } from "@/domain/review";
 import { exportIcs, parseIcs, type IcsParseResult } from "@/domain/ics";
 import { TABLES } from "@/domain/types";
 import { newId } from "@/domain/ids";
@@ -286,7 +291,9 @@ function notify(changes: Change[]) {
 // ---------------------------------------------------------------------------
 // Activity history
 
-const ENTITY_OF: Partial<Record<TableName, EntityType>> = { tasks: "task", pages: "page", projects: "project", events: "event" };
+const ENTITY_OF: Partial<Record<TableName, EntityType>> = {
+  tasks: "task", pages: "page", projects: "project", events: "event", goals: "goal", habits: "habit", routines: "routine",
+};
 /** Silent edits (typing) are logged at most once per entity per window. */
 const SILENT_WINDOW = 10 * 60_000;
 const lastSilent = new Map<Id, number>();
@@ -952,12 +959,15 @@ export async function exportWorkspaceJson(): Promise<string> {
 const REF_FIELDS: Partial<Record<TableName, string[]>> = {
   tasks: ["parentId", "projectId", "milestoneId"],
   pages: ["parentId", "projectId"],
-  projects: ["briefPageId", "areaId"],
+  projects: ["briefPageId", "areaId", "goalId"],
   milestones: ["projectId"],
   events: ["taskId", "calendarId", "seriesId"],
   areas: ["parentId"],
-  timeEntries: ["taskId", "projectId"],
+  timeEntries: ["taskId", "projectId", "habitId", "goalId"],
   relations: ["fromId", "toId"],
+  goals: ["parentId"],
+  habits: ["goalId"],
+  habitLogs: ["habitId"],
 };
 
 /**
@@ -989,6 +999,9 @@ export async function importBackupJson(json: string, label = "restored"): Promis
           if (typeof v === "string") out[f] = map.get(v) ?? v;
         }
         if ((t === "pages" || t === "syncedBlocks") && out.doc) out.doc = remapDocLinks(out.doc as DocNode, map);
+        if (t === "routines" && Array.isArray(out.steps)) {
+          out.steps = (out.steps as Routine["steps"]).map((st) => ({ ...st, habitId: st.habitId ? (map.get(st.habitId) ?? st.habitId) : null }));
+        }
         return out as unknown as AnyRecord;
       });
       for (let i = 0; i < fixed.length; i += 5000) await adapter.putMany(t, fixed.slice(i, i + 5000) as never);
@@ -1215,7 +1228,7 @@ export function runningEntry(): TimeEntry | undefined {
 }
 
 /** Starts a timer; a running one is stopped in the same undo step. */
-export function startTimer(opts: { taskId?: Id | null; projectId?: Id | null; note?: string } = {}): TimeEntry {
+export function startTimer(opts: { taskId?: Id | null; projectId?: Id | null; note?: string; habitId?: Id | null; goalId?: Id | null } = {}): TimeEntry {
   const now = Date.now();
   const changes: Change[] = [];
   const running = runningEntry();
@@ -1223,15 +1236,26 @@ export function startTimer(opts: { taskId?: Id | null; projectId?: Id | null; no
   const task = opts.taskId ? getRecord("tasks", opts.taskId) : undefined;
   const entry: TimeEntry = {
     ...base(now), start: now, end: null, note: opts.note ?? "", taskId: opts.taskId ?? null, projectId: opts.projectId ?? task?.projectId ?? null,
+    ...(opts.habitId ? { habitId: opts.habitId } : {}), ...(opts.goalId ? { goalId: opts.goalId } : {}),
   };
   changes.push({ table: "timeEntries", before: null, after: entry });
   commit("Start timer", changes);
   return entry;
 }
 
-export function stopTimer() {
+/** Stops the running timer. Timers for a duration habit add their minutes to that day's log. */
+export function stopTimer(at = Date.now(), opts: { undoable?: boolean; label?: string } = {}) {
   const running = runningEntry();
-  if (running) patchRecord("timeEntries", running.id, { end: Date.now() }, "Stop timer");
+  if (!running) return;
+  const changes: Change[] = [{ table: "timeEntries", before: running, after: { ...running, end: at, updatedAt: Date.now() } }];
+  const habit = running.habitId ? getRecord("habits", running.habitId) : undefined;
+  const minutes = Math.round((at - running.start) / 60_000);
+  if (habit && !habit.deletedAt && minutes > 0) {
+    const date = toLocalDateTs(running.start);
+    const log = habitLogIndex().get(habit.id)?.get(date);
+    changes.push(habitLogChange(habit.id, date, (log?.value ?? 0) + minutes, log));
+  }
+  commit(opts.label ?? "Stop timer", changes, { undoable: opts.undoable });
 }
 
 export function trackedMs(filter: (e: TimeEntry) => boolean, now = Date.now()): number {
@@ -1550,3 +1574,274 @@ export async function loadPortfolio(): Promise<PortfolioEntry[]> {
   }
   return out;
 }
+
+// ===========================================================================
+// Phase 4: goals, habits, routines, journal, reviews
+
+const toLocalDateTs = (ts: number) => {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const GOAL_COLORS = ["#7a68e0", "#2fa57a", "#d9822b", "#3497b8", "#c2569b", "#c9a227", "#5e7cf0", "#d4504a"];
+
+// ---- Goals -----------------------------------------------------------------
+
+export function createGoal(input: Partial<Goal> & { name: string }): Goal {
+  const now = Date.now();
+  const parent = input.parentId ? getRecord("goals", input.parentId) : undefined;
+  const goal: Goal = {
+    ...base(now),
+    level: "year",
+    status: "active",
+    parentId: null,
+    category: parent?.category ?? "",
+    color: parent?.color ?? GOAL_COLORS[get().tables.goals.size % GOAL_COLORS.length]!,
+    metric: null,
+    keyResults: [],
+    startDate: null,
+    targetDate: null,
+    motivation: "",
+    pathways: "",
+    notes: "",
+    checkIns: [],
+    archivedAt: null,
+    sortKey: now,
+    ...input,
+    name: input.name.trim() || "Untitled goal",
+  };
+  commit("Create goal", [{ table: "goals", before: null, after: goal }]);
+  return goal;
+}
+
+/** Records progress. A value updates the metric; the check-in keeps the history. */
+export function checkInGoal(id: Id, value: number | null, note: string) {
+  const g = getRecord("goals", id);
+  if (!g) return;
+  const now = Date.now();
+  const metric = g.metric && value !== null ? { ...g.metric, current: value } : g.metric;
+  patchRecord("goals", id, { metric, checkIns: [...g.checkIns, { at: now, value, note: note.trim() }] }, "Check in on goal");
+}
+
+/** Soft-deletes a goal. Its sub-goals move up a level; linked projects and habits are unlinked. One undo step. */
+export function deleteGoal(id: Id) {
+  const g = getRecord("goals", id);
+  if (!g) return;
+  const now = Date.now();
+  const { tables } = get();
+  const changes: Change[] = [{ table: "goals", before: g, after: { ...g, deletedAt: now, updatedAt: now } }];
+  for (const c of tables.goals.values()) if (c.parentId === id && !c.deletedAt) changes.push({ table: "goals", before: c, after: { ...c, parentId: g.parentId, updatedAt: now } });
+  for (const p of tables.projects.values()) if (p.goalId === id) changes.push({ table: "projects", before: p, after: { ...p, goalId: null, updatedAt: now } });
+  for (const h of tables.habits.values()) if (h.goalId === id) changes.push({ table: "habits", before: h, after: { ...h, goalId: null, updatedAt: now } });
+  commit("Delete goal", changes);
+}
+
+let goalCache: { gv: number; pv: number; tv: number; childrenOf: Map<Id, Goal[]>; progress: Map<Id, number | null> } | null = null;
+
+/** Children per goal and progress per goal, rebuilt once per change to goals, projects or tasks. */
+export function goalIndex() {
+  const { versions, tables } = get();
+  if (goalCache && goalCache.gv === versions.goals && goalCache.pv === versions.projects && goalCache.tv === versions.tasks) return goalCache;
+  const childrenOf = new Map<Id, Goal[]>();
+  for (const g of tables.goals.values()) {
+    if (g.deletedAt || !g.parentId) continue;
+    (childrenOf.get(g.parentId) ?? childrenOf.set(g.parentId, []).get(g.parentId)!).push(g);
+  }
+  for (const list of childrenOf.values()) list.sort((a, b) => a.sortKey - b.sortKey);
+  // One pass over tasks for every project's progress.
+  const counts = new Map<Id, { total: number; done: number }>();
+  for (const t of tables.tasks.values()) {
+    if (t.deletedAt || !t.projectId || t.status === "cancelled") continue;
+    const c = counts.get(t.projectId) ?? counts.set(t.projectId, { total: 0, done: 0 }).get(t.projectId)!;
+    c.total++;
+    if (t.status === "done") c.done++;
+  }
+  const projectsOf = new Map<Id, number[]>();
+  for (const p of tables.projects.values()) {
+    if (p.deletedAt || !p.goalId || p.status === "cancelled") continue;
+    const c = counts.get(p.id);
+    const ratio = p.status === "completed" ? 1 : c?.total ? c.done / c.total : 0;
+    (projectsOf.get(p.goalId) ?? projectsOf.set(p.goalId, []).get(p.goalId)!).push(ratio);
+  }
+  const ctx: GoalContext = { goals: tables.goals, childrenOf, projectRatios: (gid) => projectsOf.get(gid) ?? [] };
+  const progress = new Map<Id, number | null>();
+  for (const g of tables.goals.values()) if (!g.deletedAt) progress.set(g.id, goalProgress(g.id, ctx));
+  goalCache = { gv: versions.goals, pv: versions.projects, tv: versions.tasks, childrenOf, progress };
+  return goalCache;
+}
+
+// ---- Habits ----------------------------------------------------------------
+
+const HABIT_COLORS = ["#2fa57a", "#5e7cf0", "#d9822b", "#c2569b", "#3497b8", "#7a68e0", "#c9a227", "#d4504a"];
+
+export function createHabit(input: Partial<Habit> & { name: string }): Habit {
+  const now = Date.now();
+  const habit: Habit = {
+    ...base(now),
+    notes: "",
+    kind: "boolean",
+    target: 1,
+    unit: "",
+    schedule: { type: "daily" },
+    restDays: 0,
+    category: "",
+    color: HABIT_COLORS[get().tables.habits.size % HABIT_COLORS.length]!,
+    goalId: null,
+    reminderTime: null,
+    pausedAt: null,
+    archivedAt: null,
+    sortKey: now,
+    ...input,
+    name: input.name.trim() || "Untitled habit",
+  };
+  commit("Create habit", [{ table: "habits", before: null, after: habit }]);
+  return habit;
+}
+
+let logCache: { v: number; map: Map<Id, Map<string, HabitLog>> } | null = null;
+
+/** habitId → date → log. Rebuilt once per change to the logs table. */
+export function habitLogIndex(): Map<Id, Map<string, HabitLog>> {
+  const { versions, tables } = get();
+  if (logCache?.v === versions.habitLogs) return logCache.map;
+  const map = new Map<Id, Map<string, HabitLog>>();
+  for (const l of tables.habitLogs.values()) {
+    if (l.deletedAt) continue;
+    (map.get(l.habitId) ?? map.set(l.habitId, new Map()).get(l.habitId)!).set(l.date, l);
+  }
+  logCache = { v: versions.habitLogs, map };
+  return map;
+}
+
+function habitLogChange(habitId: Id, date: string, value: number, existing?: HabitLog): Change {
+  const now = Date.now();
+  if (existing) return { table: "habitLogs", before: existing, after: value > 0 || existing.note ? { ...existing, value: Math.max(0, value), updatedAt: now } : null };
+  return { table: "habitLogs", before: null, after: { ...base(now), habitId, date, value, note: "" } };
+}
+
+/** Sets a habit's value for a day. 0 removes the log. */
+export function setHabitValue(habitId: Id, date: string, value: number) {
+  const existing = habitLogIndex().get(habitId)?.get(date);
+  if (!existing && value <= 0) return;
+  if (existing && existing.value === value) return;
+  commit(value > 0 ? "Log habit" : "Clear habit", [habitLogChange(habitId, date, Math.max(0, value), existing)]);
+}
+
+/** One tap: toggle (boolean), +1 (count) or full target (duration); tapping a met day clears it. */
+export function tapHabit(habitId: Id, date: string) {
+  const h = getRecord("habits", habitId);
+  if (!h) return;
+  const cur = habitLogIndex().get(habitId)?.get(date)?.value ?? 0;
+  setHabitValue(habitId, date, nextTapValue(h, cur));
+}
+
+export function setHabitNote(habitId: Id, date: string, note: string) {
+  const existing = habitLogIndex().get(habitId)?.get(date);
+  if (existing) patchRecord("habitLogs", existing.id, { note }, "Habit note", { undoable: false });
+  else {
+    const now = Date.now();
+    // A note on its own doesn't count as done (value 0 rows are kept only when they carry a note).
+    commit("Habit note", [{ table: "habitLogs", before: null, after: { ...base(now), habitId, date, value: 0, note } }], { undoable: false });
+  }
+}
+
+let statsCache: { hv: number; lv: number; day: string; map: Map<Id, HabitStats> } | null = null;
+
+/** Stats per habit for today, cached per change to habits or logs. */
+export function habitStatsIndex(): Map<Id, HabitStats> {
+  const { versions, tables } = get();
+  const day = today();
+  if (statsCache && statsCache.hv === versions.habits && statsCache.lv === versions.habitLogs && statsCache.day === day) return statsCache.map;
+  const logs = habitLogIndex();
+  const map = new Map<Id, HabitStats>();
+  for (const h of tables.habits.values()) {
+    if (h.deletedAt) continue;
+    const byDate = new Map<string, number>();
+    for (const [d, l] of logs.get(h.id) ?? []) byDate.set(d, l.value);
+    map.set(h.id, habitStats(h, byDate, day));
+  }
+  statsCache = { hv: versions.habits, lv: versions.habitLogs, day, map };
+  return map;
+}
+
+// ---- Routines --------------------------------------------------------------
+
+export function createRoutine(input: Partial<Routine> & { name: string }): Routine {
+  const now = Date.now();
+  const r: Routine = {
+    ...base(now),
+    notes: "",
+    timeOfDay: "anytime",
+    steps: [],
+    completions: [],
+    color: HABIT_COLORS[(get().tables.routines.size + 3) % HABIT_COLORS.length]!,
+    sortKey: now,
+    ...input,
+    name: input.name.trim() || "Untitled routine",
+  };
+  commit("Create routine", [{ table: "routines", before: null, after: r }]);
+  return r;
+}
+
+/** Finishes a run: logs the habits of completed steps and records the day. One undo step. */
+export function completeRoutine(routineId: Id, doneStepIds: Id[], date = today()) {
+  const r = getRecord("routines", routineId);
+  if (!r) return;
+  const now = Date.now();
+  const changes: Change[] = [];
+  const logs = habitLogIndex();
+  for (const st of r.steps) {
+    if (!st.habitId || !doneStepIds.includes(st.id)) continue;
+    const h = getRecord("habits", st.habitId);
+    if (!h || h.deletedAt) continue;
+    const existing = logs.get(h.id)?.get(date);
+    const value = h.kind === "duration" ? (existing?.value ?? 0) + (st.minutes ?? h.target) : Math.max(existing?.value ?? 0, h.kind === "boolean" ? 1 : h.target);
+    changes.push(habitLogChange(h.id, date, value, existing));
+  }
+  if (!r.completions.includes(date)) changes.push({ table: "routines", before: r, after: { ...r, completions: [...r.completions, date].sort(), updatedAt: now } });
+  commit("Complete routine", changes);
+}
+
+// ---- Journal and reviews -----------------------------------------------------
+
+export function findJournalEntry(kind: JournalKind, date: string): Page | undefined {
+  const { from } = periodOf(kind, date);
+  for (const p of get().tables.pages.values()) if (!p.deletedAt && p.journalKind === kind && p.journalDate === from) return p;
+  return undefined;
+}
+
+/**
+ * New journal entry (a page). Reviews are one per period: asking for the same
+ * week twice returns the existing review.
+ */
+export function createJournalEntry(kind: JournalKind, date = today(), opts: { prompt?: string; private?: boolean } = {}): Page {
+  if (isReview(kind)) {
+    const existing = findJournalEntry(kind, date);
+    if (existing) return existing;
+  }
+  const doc = journalTemplate(kind, opts.prompt);
+  const journalDate = isReview(kind) ? periodOf(kind, date).from : date;
+  const title = isReview(kind) ? `${kindLabel(kind)}: ${periodLabel(kind, date)}` : kind === "entry" ? "" : kindLabel(kind);
+  return createPage({
+    title, doc, content: docToText(doc), journalKind: kind, journalDate, private: opts.private ?? false,
+    sortKey: -parseLocalDate(journalDate).getTime(),
+  });
+}
+
+/** Activity for a period, computed from existing records. */
+export function reviewSummary(from: string, to: string): ReviewSummary {
+  const { tables } = get();
+  const gi = goalIndex();
+  return buildReview(
+    {
+      tasks: tables.tasks.values(), projects: tables.projects.values(), milestones: tables.milestones.values(),
+      habits: tables.habits.values(), habitLogs: tables.habitLogs.values(), timeEntries: tables.timeEntries.values(),
+      goals: tables.goals.values(), pages: tables.pages.values(),
+      projectRatio: (id) => projectProgress(id).ratio,
+      goalRatio: (id) => gi.progress.get(id) ?? null,
+    },
+    from, to, today(),
+  );
+}
+
+/** Hidden from search, the palette, recents and Home. */
+export const isPrivatePage = (p: Page | undefined) => !!p?.private;

@@ -22,6 +22,11 @@ const ProjectsView = lazy(() => import("@/modules/projects/ProjectsList"));
 const ProjectView = lazy(() => import("@/modules/projects/ProjectView"));
 const CalendarView = lazy(() => import("@/modules/calendar/CalendarView"));
 const PlannerView = lazy(() => import("@/modules/planner/Planner"));
+const GoalsView = lazy(() => import("@/modules/goals/GoalsView"));
+const GoalView = lazy(() => import("@/modules/goals/GoalView"));
+const HabitsView = lazy(() => import("@/modules/habits/HabitsView"));
+const HabitView = lazy(() => import("@/modules/habits/HabitView"));
+const JournalView = lazy(() => import("@/modules/journal/JournalView"));
 
 interface PaneCtx {
   pane: PaneId;
@@ -91,6 +96,16 @@ function RouteView({ route, scrollKey }: { route: Route; scrollKey: string }) {
       return <CalendarView view={route.view ?? "week"} date={route.date} />;
     case "planner":
       return <PlannerView view={route.view ?? "day"} date={route.date} scrollKey={scrollKey} />;
+    case "goals":
+      return <GoalsView view={route.view ?? "tree"} scrollKey={scrollKey} />;
+    case "goal":
+      return <GoalView id={route.id} scrollKey={scrollKey} />;
+    case "habits":
+      return <HabitsView view={route.view ?? "today"} scrollKey={scrollKey} />;
+    case "habit":
+      return <HabitView id={route.id} scrollKey={scrollKey} />;
+    case "journal":
+      return <JournalView filter={route.filter ?? "all"} scrollKey={scrollKey} />;
   }
 }
 

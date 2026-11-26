@@ -56,6 +56,22 @@ TimeEntry += plannedMin?          // focus session length
 Relation.kind += "blocks"         // from blocks to
 ```
 
+Phase 4 (schema v6):
+
+```ts
+Goal      { …common, name, level: vision|long|year|quarter|month, status: active|planned|opportunity|achieved|paused|dropped,
+            parentId, category, color, metric: { unit, baseline, target, current } | null, keyResults: KeyResult[],
+            startDate, targetDate, motivation, pathways, notes, checkIns: { at, value|null, note }[], archivedAt, sortKey }
+Habit     { …common, name, notes, kind: boolean|count|duration, target, unit,
+            schedule: { type: daily } | { type: weekdays, days } | { type: weekly, times },
+            restDays, category, color, goalId, reminderTime "HH:MM"|null, pausedAt, archivedAt, sortKey }
+HabitLog  { …common, habitId, date, value, note }                  // one per habit per day
+Routine   { …common, name, notes, timeOfDay, steps: { id, title, minutes, habitId }[], completions: LocalDate[], color, sortKey }
+Page      += journalKind?, journalDate?, mood? (1–5), energy? (1–5), private?
+Project   += goalId?
+TimeEntry += habitId?, goalId?      // duration-habit timers add minutes to that day's log
+```
+
 New document nodes: `columns`/`column`, `inlineMath`/`blockMath { latex }`, `bookmark { url, title, description, siteName, image, favicon, status }`, `youtube { videoId, start, title, thumb, url }`, `syncedBlock { blockId }`.
 
 Page documents: custom node `wikiLink { pageId, label }` (label is a snapshot for search/export; the UI shows the live title), `callout { tone }`, `image { src: "attachment:<sha256>" }`.
@@ -109,4 +125,4 @@ Append-only `activity`, written by `commit()`: one row per changed task/page per
 
 ### Schema versions
 
-v3 adds projects, milestones, events, timeEntries, syncedBlocks and page versions; v4 adds the workspace snapshot cache. IndexedDB v2 and SQLite `user_version` 2 add relations, tags, attachments, activity and the backup index. Both migrate forward in place; v1 data is untouched.
+v6 adds goals, habits, habitLogs and routines; v5 adds areas and calendars. v3 adds projects, milestones, events, timeEntries, syncedBlocks and page versions; v4 adds the workspace snapshot cache. IndexedDB v2 and SQLite `user_version` 2 add relations, tags, attachments, activity and the backup index. Both migrate forward in place; v1 data is untouched.

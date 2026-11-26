@@ -93,7 +93,20 @@ export interface Page extends EntityBase {
   isTemplate?: boolean;
   projectId?: Id | null;
   icon?: string | null;
+  // Phase 4: journal entries and reviews are pages with journal metadata.
+  journalKind?: JournalKind | null;
+  /** Entry date; for reviews, the first day of the period. */
+  journalDate?: LocalDate | null;
+  /** 1 (low) … 5 (high). Also set on daily notes. */
+  mood?: number | null;
+  energy?: number | null;
+  /** Hidden from search, the palette, recents and Home; previews blurred. Not encrypted. */
+  private?: boolean;
 }
+
+export type JournalKind =
+  | "entry" | "gratitude" | "decision" | "achievement" | "lesson" | "milestone"
+  | "weekly" | "monthly" | "quarterly" | "yearly";
 
 export type CaptureKind = "note" | "task" | "idea" | "link";
 
@@ -112,7 +125,7 @@ export interface DocNode {
   marks?: Array<{ type: string; attrs?: Record<string, unknown> }>;
 }
 
-export type EntityType = "task" | "page" | "capture" | "tag" | "project" | "event";
+export type EntityType = "task" | "page" | "capture" | "tag" | "project" | "event" | "goal" | "habit" | "routine";
 /** link: wiki-link/mention · tag: entity tagged with a tag. */
 /** link: wiki-link · tag: tagged with · blocks: task `from` blocks task `to`. */
 export type RelationKind = "link" | "tag" | "blocks";
@@ -144,6 +157,8 @@ export interface Project extends EntityBase {
   briefPageId: Id | null;
   sortKey: number;
   areaId?: Id | null;
+  /** Phase 4: the goal this project serves. */
+  goalId?: Id | null;
 }
 
 export interface Milestone extends EntityBase {
@@ -208,6 +223,105 @@ export interface TimeEntry extends EntityBase {
   projectId: Id | null;
   /** Focus sessions: planned length in minutes; the timer counts down and stops itself. */
   plannedMin?: number | null;
+  /** Phase 4: duration habits log tracked minutes when the timer stops. */
+  habitId?: Id | null;
+  goalId?: Id | null;
+}
+
+// ---------------------------------------------------------------------------
+// Phase 4: personal OS
+
+/** Vision → long-term → yearly → quarterly → monthly. Any level can nest under any higher one. */
+export type GoalLevel = "vision" | "long" | "year" | "quarter" | "month";
+export type GoalStatus = "active" | "planned" | "opportunity" | "achieved" | "paused" | "dropped";
+
+export interface KeyResult {
+  id: Id;
+  name: string;
+  baseline: number;
+  target: number;
+  current: number;
+  unit: string;
+}
+
+/** A dated progress update. Kept forever so a goal's history survives edits. */
+export interface GoalCheckIn {
+  at: Timestamp;
+  /** Metric value at the time (quantitative goals). */
+  value: number | null;
+  note: string;
+}
+
+export interface Goal extends EntityBase {
+  name: string;
+  level: GoalLevel;
+  status: GoalStatus;
+  parentId: Id | null;
+  category: string;
+  color: string;
+  /** Quantitative goals track a number from baseline to target. */
+  metric: { unit: string; baseline: number; target: number; current: number } | null;
+  keyResults: KeyResult[];
+  startDate: LocalDate | null;
+  targetDate: LocalDate | null;
+  motivation: string;
+  /** Alternative routes to the same outcome. */
+  pathways: string;
+  notes: string;
+  checkIns: GoalCheckIn[];
+  archivedAt: Timestamp | null;
+  sortKey: number;
+}
+
+export type HabitKind = "boolean" | "count" | "duration";
+/** daily · specific weekdays · N times per week. */
+export type HabitSchedule = { type: "daily" } | { type: "weekdays"; days: number[] } | { type: "weekly"; times: number };
+
+export interface Habit extends EntityBase {
+  name: string;
+  notes: string;
+  kind: HabitKind;
+  /** Per day (count: units, duration: minutes, boolean: 1). */
+  target: number;
+  unit: string;
+  schedule: HabitSchedule;
+  /** Missed scheduled days per week that don't break a streak. */
+  restDays: number;
+  category: string;
+  color: string;
+  goalId: Id | null;
+  /** "HH:MM" local; fires while Base is running on scheduled days not yet done. */
+  reminderTime: string | null;
+  pausedAt: Timestamp | null;
+  archivedAt: Timestamp | null;
+  sortKey: number;
+}
+
+/** One row per habit per day. */
+export interface HabitLog extends EntityBase {
+  habitId: Id;
+  date: LocalDate;
+  value: number;
+  note: string;
+}
+
+export interface RoutineStep {
+  id: Id;
+  title: string;
+  minutes: number | null;
+  /** Completing the step logs this habit. */
+  habitId: Id | null;
+}
+
+export interface Routine extends EntityBase {
+  name: string;
+  notes: string;
+  timeOfDay: "morning" | "midday" | "evening" | "anytime";
+  steps: RoutineStep[];
+  /** Days the routine was finished. */
+  completions: LocalDate[];
+  color: string;
+  sortKey: number;
 }
 
 /** A block whose content lives here and appears in several pages. */
@@ -229,9 +343,13 @@ export interface TableMap {
   syncedBlocks: SyncedBlock;
   areas: Area;
   calendars: ExternalCalendar;
+  goals: Goal;
+  habits: Habit;
+  habitLogs: HabitLog;
+  routines: Routine;
 }
 export type TableName = keyof TableMap;
-export const TABLES: TableName[] = ["tasks", "pages", "captures", "relations", "tags", "projects", "milestones", "events", "timeEntries", "syncedBlocks", "areas", "calendars"];
+export const TABLES: TableName[] = ["tasks", "pages", "captures", "relations", "tags", "projects", "milestones", "events", "timeEntries", "syncedBlocks", "areas", "calendars", "goals", "habits", "habitLogs", "routines"];
 
 /** Snapshot of a page, stored outside the live tables. */
 export interface PageVersion {

@@ -28,6 +28,8 @@ const SAVE_DELAY = 400;
 
 export interface BlockEditorHandle {
   focusStart: () => void;
+  /** Appends blocks at the end of the document; they save like typed content. */
+  append: (nodes: DocNode[]) => void;
 }
 
 /**
@@ -155,6 +157,9 @@ export function BlockEditor({
       focusStart: () => {
         editor.commands.setTextSelection(1);
         editor.view.focus();
+      },
+      append: (nodes) => {
+        editor.commands.insertContentAt(editor.state.doc.content.size, nodes as never);
       },
     });
     // Outline clicks in the inspector scroll to the n-th heading.

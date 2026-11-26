@@ -2,7 +2,7 @@ import type { Activity, BackupMeta, Id, PageVersion, TableMap, TableName, Worksp
 import type { StorageAdapter } from "./adapter";
 
 const DB_NAME = "base";
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 
 const entityStore = (db: IDBDatabase, name: string) => {
   const store = db.createObjectStore(name, { keyPath: "id" });
@@ -33,6 +33,9 @@ const MIGRATIONS: Record<number, (db: IDBDatabase) => void> = {
   5: (db) => {
     entityStore(db, "areas");
     entityStore(db, "calendars");
+  },
+  6: (db) => {
+    for (const t of ["goals", "habits", "habitLogs", "routines"]) entityStore(db, t);
   },
 };
 

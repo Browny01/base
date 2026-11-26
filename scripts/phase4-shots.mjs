@@ -1,0 +1,113 @@
+// Goals, life roadmap, habits, routines, journal, reviews, Home — screenshots for review.
+import { chromium } from "@playwright/test";
+const [out, theme = "dark"] = process.argv.slice(2);
+const browser = await chromium.launch();
+const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: theme })).newPage();
+const errors = [];
+page.on("pageerror", (e) => errors.push(e.message));
+page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+const k = page.keyboard;
+const shot = (n) => page.screenshot({ path: `${out}/${theme}-${n}.png` });
+const go = async (key, sel) => { await page.evaluate(() => document.activeElement?.blur?.()); await k.press("g"); await k.press(key); await page.waitForSelector(sel); };
+const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+await page.goto("http://127.0.0.1:1421/");
+await page.waitForSelector(".sidebar");
+
+// Goals
+await go("l", ".pane .empty");
+await page.getByRole("button", { name: "Write your life vision" }).click();
+await page.getByLabel("New goal name").fill("Build a calm, independent life");
+await k.press("Enter"); await k.press("Escape");
+const row = (t) => page.locator(".goal-row", { hasText: t });
+await row("calm").getByRole("button", { name: /Add sub-goal/ }).click();
+await page.getByLabel("New goal name").fill("Run a profitable studio");
+await k.press("Enter");
+await page.getByLabel("New goal name").fill("Financial runway of 12 months");
+await k.press("Enter"); await k.press("Escape");
+await row("profitable studio").getByRole("button", { name: /Add sub-goal/ }).click();
+await page.getByLabel("New goal name").fill("Land 4 retainer clients");
+await k.press("Enter"); await k.press("Escape");
+await row("runway").click();
+await page.getByRole("button", { name: "Track a number" }).click();
+await page.getByLabel("Target value").fill("30000"); await page.getByLabel("Target value").blur();
+await page.getByLabel("Unit").fill("$"); await page.getByLabel("Unit").blur();
+await page.getByLabel("New value").fill("11500");
+await page.getByLabel("Check-in note").fill("Moved savings into a separate account.");
+await page.getByRole("button", { name: "Save check-in" }).click();
+await page.getByLabel("Target date").fill(day(400));
+await page.getByRole("button", { name: /Category/ }).click(); await page.getByRole("menuitem", { name: "Finance" }).click();
+await page.waitForTimeout(250);
+await shot("goal");
+await go("l", ".goal-tree");
+await row("retainer").click();
+await page.getByLabel("New key result").fill("Signed retainers"); await k.press("Enter");
+await page.getByLabel("Signed retainers target").fill("4"); await page.getByLabel("Signed retainers target").blur();
+await page.getByLabel("Signed retainers current").fill("1"); await page.getByLabel("Signed retainers current").blur();
+await page.getByLabel("Target date").fill(day(120));
+await page.getByLabel("Start date").fill(day(-30));
+await page.getByRole("button", { name: /Category/ }).click(); await page.getByRole("menuitem", { name: "Business" }).click();
+await go("l", ".goal-tree");
+await page.waitForTimeout(200);
+await shot("goals");
+await page.getByRole("button", { name: "Life roadmap" }).click();
+await page.waitForTimeout(200);
+await shot("life-roadmap");
+
+// Habits
+await go("b", ".pane .empty");
+await page.getByRole("button", { name: "New habit" }).first().click();
+for (const n of ["Meditate", "Read 20 minutes", "Drink 8 glasses", "Strength training"]) { await page.getByLabel("New habit name").fill(n); await k.press("Enter"); }
+await k.press("Escape");
+const hrow = (t) => page.locator(".habit-grid-row", { hasText: t });
+for (const i of [1, 2, 3, 4, 5, 6]) await hrow("Meditate").locator(".habit-cell").nth(i - 1).click();
+await hrow("Meditate").getByRole("button", { name: /Meditate: not done/ }).click();
+for (const i of [2, 4, 5]) await hrow("Read 20").locator(".habit-cell").nth(i).click();
+for (let i = 0; i < 5; i++) await hrow("Drink 8").getByRole("button", { name: /Drink 8 glasses: \d/ }).click();
+await page.waitForTimeout(400);
+await shot("habits-today");
+await hrow("Meditate").locator(".habit-name").click();
+await page.waitForSelector(".heatmap");
+await page.waitForTimeout(200);
+await shot("habit");
+await go("b", ".habit-grid");
+await page.getByRole("tab", { name: "Routines" }).click();
+await page.getByRole("button", { name: "Morning", exact: true }).click();
+await page.waitForTimeout(250);
+await shot("routine-edit");
+await page.getByRole("button", { name: "Done" }).click();
+await page.getByRole("button", { name: "Start" }).first().click();
+await page.getByRole("checkbox").first().click();
+await page.waitForTimeout(250);
+await shot("routine-run");
+await page.getByRole("button", { name: "Finish routine" }).click();
+
+// Journal
+await go("j", ".journal-top");
+await page.locator(".journal-today").getByRole("radio", { name: "Mood: Good" }).click();
+await page.locator(".journal-today").getByRole("radio", { name: "Energy: Steady" }).click();
+await page.getByRole("button", { name: /New entry/ }).click();
+await page.getByRole("menuitem", { name: /Gratitude/ }).click();
+await page.waitForSelector(".journal-bar");
+await page.getByRole("button", { name: "Not private" }).click();
+await go("j", ".journal-row");
+await page.waitForTimeout(250);
+await shot("journal");
+await page.getByRole("button", { name: /New entry/ }).click();
+await page.getByRole("menuitem", { name: /Review this week|This week's review/ }).click();
+await page.waitForSelector(".review-panel");
+await page.waitForTimeout(300);
+await shot("weekly-review");
+
+// Home
+await go("h", ".home");
+const preset = () => page.locator(".pane-header, header").getByRole("button", { name: /^(Today|Personal|Business|Weekly review|Custom)$/ }).first();
+await preset().click();
+await page.getByRole("menuitem", { name: "Personal" }).click();
+await page.waitForTimeout(300);
+await shot("home-personal");
+await preset().click();
+await page.getByRole("menuitem", { name: "Weekly review" }).click();
+await page.waitForTimeout(300);
+await shot("home-weekly");
+console.log(errors.length ? `ERRORS:\n${errors.join("\n")}` : "no page errors");
+await browser.close();

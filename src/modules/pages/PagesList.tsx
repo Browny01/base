@@ -19,7 +19,7 @@ export default function PagesListView({ scrollKey }: { scrollKey: string }) {
   const rv = useData((s) => s.versions.relations);
   const pages = useMemo(
     () => {
-      const live = [...tables.pages.values()].filter((p) => !p.deletedAt);
+      const live = [...tables.pages.values()].filter((p) => !p.deletedAt && !p.private);
       const orphans = filter === "orphans" ? orphanIds(live, tables.relations.values()) : null;
       return live
         .filter((p) => (filter === "daily" ? !!p.dailyDate : filter === "templates" ? !!p.isTemplate : filter === "orphans" ? orphans!.has(p.id) : true))

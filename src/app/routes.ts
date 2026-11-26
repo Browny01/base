@@ -3,6 +3,9 @@ import type { Id } from "@/domain/types";
 export type ProjectTab = "overview" | "tasks" | "docs" | "timeline";
 export type CalendarView = "day" | "week" | "month";
 export type PlannerView = "day" | "week" | "year";
+export type GoalsView = "tree" | "roadmap";
+export type HabitsView = "today" | "all" | "routines";
+export type JournalFilter = "all" | "entries" | "reviews";
 export type TaskView = "today" | "upcoming" | "anytime" | "someday" | "logbook" | "matrix";
 
 export type Route =
@@ -20,6 +23,11 @@ export type Route =
   | { kind: "project"; id: Id; tab?: ProjectTab }
   | { kind: "calendar"; view?: CalendarView; date?: string }
   | { kind: "planner"; view?: PlannerView; date?: string }
+  | { kind: "goals"; view?: GoalsView }
+  | { kind: "goal"; id: Id }
+  | { kind: "habits"; view?: HabitsView }
+  | { kind: "habit"; id: Id }
+  | { kind: "journal"; filter?: JournalFilter }
   | { kind: "module"; id: string };
 
 export const routeKey = (r: Route): string => {
@@ -42,6 +50,16 @@ export const routeKey = (r: Route): string => {
       return `planner:${r.view ?? "day"}:${r.date ?? "today"}`;
     case "settings":
       return `settings:${r.section ?? "appearance"}`;
+    case "goals":
+      return `goals:${r.view ?? "tree"}`;
+    case "goal":
+      return `goal:${r.id}`;
+    case "habits":
+      return `habits:${r.view ?? "today"}`;
+    case "habit":
+      return `habit:${r.id}`;
+    case "journal":
+      return `journal:${r.filter ?? "all"}`;
     default:
       return r.kind;
   }

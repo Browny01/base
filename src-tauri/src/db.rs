@@ -11,7 +11,7 @@ use std::path::Path;
 
 const TABLES: &[&str] = &[
     "tasks", "pages", "captures", "relations", "tags", "projects", "milestones", "events", "timeEntries", "syncedBlocks",
-    "areas", "calendars",
+    "areas", "calendars", "goals", "habits", "habitLogs", "routines",
 ];
 
 /// Ordered, append-only migrations. Index + 1 is the schema version.
@@ -151,6 +151,39 @@ const MIGRATIONS: &[&str] = &[
         data TEXT NOT NULL
      );
      CREATE INDEX calendars_workspace ON calendars(workspace_id);",
+    // v6: goals, habits, habit logs and routines
+    "CREATE TABLE goals (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX goals_workspace ON goals(workspace_id);
+     CREATE TABLE habits (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX habits_workspace ON habits(workspace_id);
+     CREATE TABLE habitLogs (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX habitLogs_workspace ON habitLogs(workspace_id);
+     CREATE TABLE routines (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX routines_workspace ON routines(workspace_id);",
 ];
 
 pub struct Db {
@@ -435,7 +468,7 @@ mod tests {
     #[test]
     fn v3_tables_and_page_versions() {
         let mut db = Db::open_in_memory().unwrap();
-        for t in ["projects", "milestones", "events", "timeEntries", "syncedBlocks", "areas", "calendars"] {
+        for t in ["projects", "milestones", "events", "timeEntries", "syncedBlocks", "areas", "calendars", "goals", "habits", "habitLogs", "routines"] {
             db.put_many(t, &[task(&format!("{t}1"), "w")]).unwrap();
             assert_eq!(db.count(t, "w").unwrap(), 1, "{t}");
         }
