@@ -1,0 +1,218 @@
+//! SQLite persistence for the desktop app.
+//!
+//! Phase 1 stores each record as JSON alongside indexed columns. Specialised
+//! columns, FTS5 and the relationship table arrive with later migrations
+//! (docs/DATA_MODEL.md). Table names are checked against an allowlist; all
+//! values are bound parameters.
+
+use rusqlite::{params, Connection, OptionalExtension};
+use serde_json::Value;
+use std::path::Path;
+
+const TABLES: &[&str] = &["tasks", "pages", "captures"];
+
+/// Ordered, append-only migrations. Index + 1 is the schema version.
+const MIGRATIONS: &[&str] = &[
+    // v1
+    "CREATE TABLE workspaces (
+        id TEXT PRIMARY KEY,
+        updated_at INTEGER NOT NULL,
+        data TEXT NOT NULL
+     );
+     CREATE TABLE tasks (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX tasks_workspace ON tasks(workspace_id);
+     CREATE TABLE pages (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX pages_workspace ON pages(workspace_id);
+     CREATE TABLE captures (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX captures_workspace ON captures(workspace_id);",
+];
+
+pub struct Db {
+    conn: Connection,
+}
+
+fn check_table(table: &str) -> Result<&'static str, String> {
+    TABLES
+        .iter()
+        .copied()
+        .find(|t| *t == table)
+        .ok_or_else(|| format!("unknown table: {table}"))
+}
+
+fn str_field<'a>(v: &'a Value, key: &str) -> Result<&'a str, String> {
+    v.get(key).and_then(Value::as_str).ok_or_else(|| format!("record missing string field `{key}`"))
+}
+
+impl Db {
+    pub fn open(path: &Path) -> rusqlite::Result<Self> {
+        let conn = Connection::open(path)?;
+        Self::init(conn)
+    }
+
+    #[cfg(test)]
+    pub fn open_in_memory() -> rusqlite::Result<Self> {
+        Self::init(Connection::open_in_memory()?)
+    }
+
+    fn init(mut conn: Connection) -> rusqlite::Result<Self> {
+        conn.execute_batch(
+            "PRAGMA journal_mode = WAL;
+             PRAGMA synchronous = NORMAL;
+             PRAGMA foreign_keys = ON;
+             PRAGMA busy_timeout = 5000;",
+        )?;
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        for (i, sql) in MIGRATIONS.iter().enumerate().skip(version as usize) {
+            let tx = conn.transaction()?;
+            tx.execute_batch(sql)?;
+            tx.pragma_update(None, "user_version", (i + 1) as i64)?;
+            tx.commit()?;
+        }
+        Ok(Self { conn })
+    }
+
+    pub fn list_workspaces(&self) -> rusqlite::Result<Vec<Value>> {
+        let mut stmt = self.conn.prepare_cached("SELECT data FROM workspaces")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        rows.map(|r| r.map(|s| serde_json::from_str(&s).unwrap_or(Value::Null))).collect()
+    }
+
+    pub fn put_workspace(&mut self, ws: &Value) -> Result<(), String> {
+        let id = str_field(ws, "id")?;
+        let updated = ws.get("updatedAt").and_then(Value::as_i64).unwrap_or(0);
+        self.conn
+            .execute(
+                "INSERT INTO workspaces (id, updated_at, data) VALUES (?1, ?2, ?3)
+                 ON CONFLICT(id) DO UPDATE SET updated_at = excluded.updated_at, data = excluded.data",
+                params![id, updated, ws.to_string()],
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn list(&self, table: &str, workspace_id: &str) -> Result<Vec<Value>, String> {
+        let t = check_table(table)?;
+        let mut stmt = self
+            .conn
+            .prepare_cached(&format!("SELECT data FROM {t} WHERE workspace_id = ?1"))
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([workspace_id], |r| r.get::<_, String>(0))
+            .map_err(|e| e.to_string())?;
+        rows.map(|r| {
+            r.map_err(|e| e.to_string())
+                .and_then(|s| serde_json::from_str(&s).map_err(|e| e.to_string()))
+        })
+        .collect()
+    }
+
+    /// Upserts all records in one transaction.
+    pub fn put_many(&mut self, table: &str, records: &[Value]) -> Result<(), String> {
+        let t = check_table(table)?;
+        let tx = self.conn.transaction().map_err(|e| e.to_string())?;
+        {
+            let mut stmt = tx
+                .prepare_cached(&format!(
+                    "INSERT INTO {t} (id, workspace_id, updated_at, deleted_at, data) VALUES (?1, ?2, ?3, ?4, ?5)
+                     ON CONFLICT(id) DO UPDATE SET workspace_id = excluded.workspace_id,
+                       updated_at = excluded.updated_at, deleted_at = excluded.deleted_at, data = excluded.data"
+                ))
+                .map_err(|e| e.to_string())?;
+            for r in records {
+                stmt.execute(params![
+                    str_field(r, "id")?,
+                    str_field(r, "workspaceId")?,
+                    r.get("updatedAt").and_then(Value::as_i64).unwrap_or(0),
+                    r.get("deletedAt").and_then(Value::as_i64),
+                    r.to_string()
+                ])
+                .map_err(|e| e.to_string())?;
+            }
+        }
+        tx.commit().map_err(|e| e.to_string())
+    }
+
+    pub fn delete_many(&mut self, table: &str, ids: &[String]) -> Result<(), String> {
+        let t = check_table(table)?;
+        let tx = self.conn.transaction().map_err(|e| e.to_string())?;
+        {
+            let mut stmt = tx
+                .prepare_cached(&format!("DELETE FROM {t} WHERE id = ?1"))
+                .map_err(|e| e.to_string())?;
+            for id in ids {
+                stmt.execute([id]).map_err(|e| e.to_string())?;
+            }
+        }
+        tx.commit().map_err(|e| e.to_string())
+    }
+
+    pub fn count(&self, table: &str, workspace_id: &str) -> Result<i64, String> {
+        let t = check_table(table)?;
+        self.conn
+            .query_row(&format!("SELECT COUNT(*) FROM {t} WHERE workspace_id = ?1"), [workspace_id], |r| r.get(0))
+            .optional()
+            .map(|v| v.unwrap_or(0))
+            .map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn task(id: &str, ws: &str) -> Value {
+        json!({ "id": id, "workspaceId": ws, "title": id, "updatedAt": 1, "deletedAt": null })
+    }
+
+    #[test]
+    fn migrates_and_round_trips() {
+        let mut db = Db::open_in_memory().unwrap();
+        db.put_many("tasks", &[task("a", "w1"), task("b", "w1"), task("c", "w2")]).unwrap();
+        assert_eq!(db.count("tasks", "w1").unwrap(), 2);
+        let mut ids: Vec<String> = db.list("tasks", "w1").unwrap().iter().map(|v| v["id"].as_str().unwrap().to_string()).collect();
+        ids.sort();
+        assert_eq!(ids, vec!["a", "b"]);
+        db.put_many("tasks", &[json!({ "id": "a", "workspaceId": "w1", "title": "renamed", "updatedAt": 2 })]).unwrap();
+        assert_eq!(db.list("tasks", "w1").unwrap().iter().find(|v| v["id"] == "a").unwrap()["title"], "renamed");
+        db.delete_many("tasks", &["a".into()]).unwrap();
+        assert_eq!(db.count("tasks", "w1").unwrap(), 1);
+    }
+
+    #[test]
+    fn rejects_unknown_tables() {
+        let mut db = Db::open_in_memory().unwrap();
+        assert!(db.list("sqlite_master", "x").is_err());
+        assert!(db.put_many("tasks; DROP TABLE tasks", &[]).is_err());
+    }
+
+    #[test]
+    fn reopening_does_not_rerun_migrations() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.sqlite3");
+        {
+            let mut db = Db::open(&path).unwrap();
+            db.put_many("pages", &[task("p", "w")]).unwrap();
+        }
+        let db = Db::open(&path).unwrap();
+        assert_eq!(db.count("pages", "w").unwrap(), 1);
+    }
+}

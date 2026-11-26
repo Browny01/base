@@ -1,5 +1,32 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<p align="center"><img src="public/base-icon.png" alt="Base" width="96" /></p>
 
-# base-rebuild
+# Base
 
-Created in [T3 Code](https://t3.codes).
+A local-first personal and business operating system: tasks, pages, inbox and — over the coming phases — projects, calendar, goals, habits, journal, databases, learning, finance and people, all in one interconnected app.
+
+Runs as a desktop app (Tauri 2 + SQLite) or in the browser (IndexedDB). No account, no network requests.
+
+**Status:** Phase 1 (application foundation). See [docs/PROGRESS.md](docs/PROGRESS.md).
+
+## Run it
+
+```bash
+npm install
+npm run dev            # web: http://127.0.0.1:1420
+npm run desktop:dev    # desktop (needs Rust; on Linux also WebKitGTK 4.1)
+```
+
+## Test
+
+```bash
+npm run typecheck && npm test && npm run e2e
+cargo test --manifest-path src-tauri/Cargo.toml
+```
+
+## Keyboard
+
+`⌘K` palette · `⌘P` go to · `Q` capture · `C` new · `G` then `H/I/T/U/P` navigate · `⌘\` sidebar · `⌘.` inspector · `⌘⇧\` split · `?` all shortcuts. (Ctrl instead of ⌘ on Linux/Windows.)
+
+## Docs
+
+[Product](docs/PRODUCT.md) · [Architecture](docs/ARCHITECTURE.md) · [Data model](docs/DATA_MODEL.md) · [Design system](docs/DESIGN_SYSTEM.md) · [UI references](docs/UI_REFERENCES.md) · [Motion](docs/MOTION.md) · [Performance](docs/PERFORMANCE.md) · [Roadmap](docs/ROADMAP.md) · [Decisions](docs/DECISIONS.md) · [Security](docs/SECURITY.md) · [Testing](docs/TESTING.md)

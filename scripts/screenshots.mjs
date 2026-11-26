@@ -1,0 +1,53 @@
+import { chromium } from "@playwright/test";
+const out = process.argv[2];
+const browser = await chromium.launch();
+const errors = [];
+for (const theme of ["dark", "light"]) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: theme, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  page.on("pageerror", (e) => errors.push(`${theme}: ${e.message}`));
+  page.on("console", (m) => m.type() === "error" && errors.push(`${theme} console: ${m.text()}`));
+  await page.goto("http://127.0.0.1:1421/");
+  await page.waitForSelector(".sidebar");
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${out}/${theme}-home.png` });
+  await page.keyboard.press("g"); await page.keyboard.press("t");
+  await page.waitForTimeout(300);
+  await page.keyboard.press("j");
+  await page.keyboard.press("Control+.");
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${out}/${theme}-tasks.png` });
+  await page.keyboard.press("Control+k");
+  await page.waitForTimeout(250);
+  await page.keyboard.type("set");
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: `${out}/${theme}-palette.png` });
+  await page.keyboard.press("Escape");
+  await page.click("text=Welcome to Base");
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${out}/${theme}-page.png` });
+  if (theme === "dark") {
+    await page.keyboard.press("Control+Shift+Backslash");
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${out}/${theme}-split.png` });
+    await page.keyboard.press("Control+Shift+Backslash");
+    await page.click("[aria-label='Settings']");
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${out}/${theme}-settings.png` });
+    await page.keyboard.press("Escape");
+    await page.locator("body").click({ position: { x: 700, y: 400 } });
+    await page.keyboard.press("q");
+    await page.waitForTimeout(250);
+    await page.keyboard.type("Look into Tauri global shortcut for capture");
+    await page.screenshot({ path: `${out}/${theme}-capture.png` });
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Control+Backslash");
+    await page.waitForTimeout(400);
+    await page.keyboard.press("g"); await page.keyboard.press("i");
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${out}/${theme}-inbox-collapsed.png` });
+  }
+  await ctx.close();
+}
+await browser.close();
+console.log(errors.length ? errors.join("\n") : "no errors");

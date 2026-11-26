@@ -1,0 +1,246 @@
+import { useMemo, useState, type ReactNode } from "react";
+import { Check, Plus } from "lucide-react";
+import { Button, Kbd, Segmented, Switch, cx } from "@/design/ui";
+import {
+  useUi, setAppearance, toggleModuleHidden, navigate, DEFAULT_SECTIONS,
+  type Density, type MotionPref, type TextSize, type ThemePref,
+} from "@/state/ui";
+import { useData, updateWorkspace, generateTestData, removeTestData, switchWorkspace, createWorkspace } from "@/data/store";
+import { MODULES } from "@/app/modules";
+import { SHORTCUTS } from "@/app/shortcuts";
+import { downloadExport, openShortcuts } from "@/app/actions";
+import { PaneBody, PaneHeader } from "@/app/shell/Pane";
+import { toast } from "@/state/toasts";
+
+const SECTIONS = [
+  { id: "appearance", label: "Appearance" },
+  { id: "workspaces", label: "Workspaces" },
+  { id: "sidebar", label: "Sidebar" },
+  { id: "keyboard", label: "Keyboard" },
+  { id: "data", label: "Data & storage" },
+  { id: "about", label: "About" },
+];
+
+const ACCENTS = ["#5e7cf0", "#7a68e0", "#c2569b", "#d4504a", "#d9822b", "#c9a227", "#2fa57a", "#3497b8", "#7c7c86"];
+
+function Row({ label, description, children }: { label: string; description?: string; children: ReactNode }) {
+  return (
+    <div className="settings-row">
+      <div className="grow">
+        <div className="settings-label">{label}</div>
+        {description && <div className="settings-desc">{description}</div>}
+      </div>
+      <div className="settings-control">{children}</div>
+    </div>
+  );
+}
+
+function Appearance() {
+  const a = useUi((s) => s.appearance);
+  return (
+    <>
+      <h2 className="settings-h">Appearance</h2>
+      <div className="settings-group">
+        <Row label="Theme" description="System follows your operating system setting.">
+          <Segmented<ThemePref> label="Theme" value={a.theme} onChange={(theme) => setAppearance({ theme })}
+            options={[{ value: "system", label: "System" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
+        </Row>
+        <Row label="Accent colour" description="Used for selection, focus and primary actions.">
+          <div className="swatches" role="radiogroup" aria-label="Accent colour">
+            {ACCENTS.map((c) => (
+              <button key={c} role="radio" aria-checked={a.accent === c} aria-label={c} className="swatch" style={{ background: c }} onClick={() => setAppearance({ accent: c })}>
+                {a.accent === c && <Check size={12} strokeWidth={3} />}
+              </button>
+            ))}
+            <label className={cx("swatch swatch-custom", !ACCENTS.includes(a.accent) && "is-custom")} style={!ACCENTS.includes(a.accent) ? { background: a.accent } : undefined} title="Custom colour">
+              <Plus size={12} strokeWidth={2.5} />
+              <input type="color" value={a.accent} onChange={(e) => setAppearance({ accent: e.target.value })} aria-label="Custom accent colour" />
+            </label>
+          </div>
+        </Row>
+        <Row label="Interface density" description="Row height and spacing in lists and menus.">
+          <Segmented<Density> label="Density" value={a.density} onChange={(density) => setAppearance({ density })}
+            options={[{ value: "compact", label: "Compact" }, { value: "default", label: "Default" }, { value: "comfortable", label: "Comfortable" }]} />
+        </Row>
+        <Row label="Text size">
+          <Segmented<TextSize> label="Text size" value={a.textSize} onChange={(textSize) => setAppearance({ textSize })}
+            options={[{ value: "small", label: "Small" }, { value: "default", label: "Default" }, { value: "large", label: "Large" }, { value: "xlarge", label: "Larger" }]} />
+        </Row>
+        <Row label="Motion" description="Reduced removes non-essential animation. System follows your OS preference.">
+          <Segmented<MotionPref> label="Motion" value={a.motion} onChange={(motion) => setAppearance({ motion })}
+            options={[{ value: "system", label: "System" }, { value: "reduced", label: "Reduced" }, { value: "full", label: "Full" }]} />
+        </Row>
+      </div>
+    </>
+  );
+}
+
+function Workspaces() {
+  const workspaces = useData((s) => s.workspaces);
+  const active = useData((s) => s.activeWorkspaceId);
+  const [name, setName] = useState("");
+  return (
+    <>
+      <h2 className="settings-h">Workspaces</h2>
+      <p className="settings-intro">Each workspace is independent: its own pages, tasks and inbox. Switch with the menu at the top of the sidebar.</p>
+      <div className="settings-group">
+        {workspaces.map((w) => (
+          <div key={w.id} className="settings-row">
+            <span className="ws-mark" style={{ background: w.color }}>{w.name.slice(0, 1).toUpperCase()}</span>
+            <input
+              className="input"
+              style={{ maxWidth: 280 }}
+              defaultValue={w.name}
+              aria-label={`Rename ${w.name}`}
+              onBlur={(e) => e.target.value.trim() && e.target.value !== w.name && void updateWorkspace(w.id, { name: e.target.value.trim() })}
+              onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+            />
+            <div className="settings-control">
+              {w.id === active ? <span className="chip" data-tone="accent">Current</span> : <Button size="sm" onClick={() => void switchWorkspace(w.id)}>Switch</Button>}
+            </div>
+          </div>
+        ))}
+        <div className="settings-row">
+          <input className="input" style={{ maxWidth: 280 }} placeholder="New workspace name" value={name} onChange={(e) => setName(e.target.value)} aria-label="New workspace name"
+            onKeyDown={async (e) => { if (e.key === "Enter" && name.trim()) { await createWorkspace(name); setName(""); } }} />
+          <div className="settings-control">
+            <Button size="sm" variant="secondary" disabled={!name.trim()} onClick={async () => { await createWorkspace(name); setName(""); }}>
+              <Plus strokeWidth={1.75} /> Add workspace
+            </Button>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function SidebarSettings() {
+  const hidden = useUi((s) => s.hiddenModules);
+  return (
+    <>
+      <h2 className="settings-h">Sidebar</h2>
+      <p className="settings-intro">Hide modules you don't use. Right-click a section heading to reorder it.</p>
+      <div className="settings-group">
+        {MODULES.map((m) => (
+          <Row key={m.id} label={m.label} description={`Planned for phase ${m.phase}`}>
+            <Switch checked={!hidden.includes(m.id)} label={`Show ${m.label}`} onChange={() => toggleModuleHidden(m.id)} />
+          </Row>
+        ))}
+        <Row label="Section order" description="Restore Pinned, Pages, Modules, Recent.">
+          <Button size="sm" onClick={() => useUi.setState({ sectionOrder: DEFAULT_SECTIONS, collapsedSections: [] })}>Reset</Button>
+        </Row>
+      </div>
+    </>
+  );
+}
+
+function Keyboard() {
+  return (
+    <>
+      <h2 className="settings-h">Keyboard</h2>
+      <p className="settings-intro">
+        Press <Kbd keys="?" /> anywhere to see this list. <Button size="sm" onClick={openShortcuts}>Open reference</Button>
+      </p>
+      <div className="settings-group">
+        {SHORTCUTS.slice(0, 22).map((s) => (
+          <Row key={s.id} label={s.label}>
+            <span style={{ display: "flex", gap: 6 }}>{s.keys.slice(0, 2).map((k) => <Kbd key={k} keys={k} />)}</span>
+          </Row>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function DataSettings() {
+  const kind = useData((s) => s.adapterKind);
+  const tables = useData((s) => s.tables);
+  const v = useData((s) => s.versions);
+  const [busy, setBusy] = useState<string | null>(null);
+  const counts = useMemo(
+    () => ({ tasks: tables.tasks.size, pages: tables.pages.size, captures: tables.captures.size }),
+    [tables, v.tasks, v.pages, v.captures],
+  );
+  const run = async (label: string, fn: () => Promise<void>) => {
+    setBusy(label);
+    const t0 = performance.now();
+    try {
+      await fn();
+      toast({ title: `${label} finished`, description: `${Math.round(performance.now() - t0)} ms`, tone: "success" });
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <>
+      <h2 className="settings-h">Data & storage</h2>
+      <p className="settings-intro">
+        Everything is stored on this device{kind === "sqlite" ? " in a SQLite database" : " in this browser's IndexedDB"}. Base makes no network requests.
+      </p>
+      <div className="settings-group">
+        <Row label="Storage engine">
+          <span className="chip">{kind === "sqlite" ? "SQLite (desktop)" : kind === "indexeddb" ? "IndexedDB (browser)" : "Memory"}</span>
+        </Row>
+        <Row label="Records in this workspace">
+          <span className="muted tabular">{counts.tasks.toLocaleString()} tasks · {counts.pages.toLocaleString()} pages · {counts.captures.toLocaleString()} captures</span>
+        </Row>
+        <Row label="Export workspace" description="Full JSON export, including deleted items. Keep it as a backup.">
+          <Button size="sm" variant="secondary" onClick={downloadExport}>Export JSON</Button>
+        </Row>
+      </div>
+      <h3 className="settings-h3">Developer</h3>
+      <div className="settings-group">
+        <Row label="Generate a large workspace" description="Adds 50,000 tasks and 10,000 pages prefixed with [test] for performance testing.">
+          <Button size="sm" disabled={!!busy} onClick={() => run("Generate test data", () => generateTestData(50_000, 10_000))}>
+            {busy === "Generate test data" ? "Generating…" : "Generate"}
+          </Button>
+        </Row>
+        <Row label="Remove test data" description="Deletes every [test] record in this workspace.">
+          <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => run("Remove test data", removeTestData)}>
+            {busy === "Remove test data" ? "Removing…" : "Remove"}
+          </Button>
+        </Row>
+      </div>
+    </>
+  );
+}
+
+function About() {
+  return (
+    <>
+      <h2 className="settings-h">About Base</h2>
+      <div className="settings-group">
+        <Row label="Version"><span className="muted mono">{__APP_VERSION__}</span></Row>
+        <Row label="Data"><span className="muted">Local-first. No account, no telemetry.</span></Row>
+      </div>
+    </>
+  );
+}
+
+export default function SettingsView({ section = "appearance", scrollKey }: { section?: string; scrollKey: string }) {
+  const body: Record<string, ReactNode> = {
+    appearance: <Appearance />,
+    workspaces: <Workspaces />,
+    sidebar: <SidebarSettings />,
+    keyboard: <Keyboard />,
+    data: <DataSettings />,
+    about: <About />,
+  };
+  return (
+    <>
+      <PaneHeader />
+      <PaneBody scrollKey={scrollKey}>
+        <div className="settings">
+          <nav className="settings-nav" aria-label="Settings sections">
+            {SECTIONS.map((s) => (
+              <button key={s.id} className="nav-item" aria-current={s.id === section ? "page" : undefined} onClick={() => navigate({ kind: "settings", section: s.id })}>
+                {s.label}
+              </button>
+            ))}
+          </nav>
+          <div className="settings-content">{body[section] ?? body.appearance}</div>
+        </div>
+      </PaneBody>
+    </>
+  );
+}

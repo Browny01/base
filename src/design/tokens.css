@@ -1,0 +1,248 @@
+/*
+ * Base design tokens. Every component consumes these; nothing hardcodes a colour,
+ * size or duration. See docs/DESIGN_SYSTEM.md and docs/MOTION.md.
+ *
+ * Theme is set on <html data-theme="light|dark">. Density and text size are
+ * data attributes too. The accent can be overridden with --accent on :root.
+ */
+
+:root {
+  /* ---- Typography ---------------------------------------------------- */
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, monospace;
+  --font-features: "cv01", "cv02", "cv03", "cv04", "cv09", "cv11", "ss03";
+
+  --text-scale: 1;
+  --text-2xs: calc(10.5px * var(--text-scale));
+  --text-xs: calc(11.5px * var(--text-scale));
+  --text-sm: calc(12.5px * var(--text-scale));
+  --text-base: calc(13px * var(--text-scale));
+  --text-md: calc(14px * var(--text-scale));
+  --text-lg: calc(15px * var(--text-scale));
+  --text-xl: calc(18px * var(--text-scale));
+  --text-2xl: calc(22px * var(--text-scale));
+  --text-doc-title: calc(30px * var(--text-scale));
+  --text-doc-body: calc(15.5px * var(--text-scale));
+
+  --weight-regular: 420;
+  --weight-medium: 510;
+  --weight-semibold: 590;
+  --weight-bold: 680;
+
+  --leading-tight: 1.25;
+  --leading-snug: 1.4;
+  --leading-normal: 1.5;
+  --leading-doc: 1.65;
+
+  --tracking-tight: -0.012em;
+  --tracking-title: -0.022em;
+
+  /* ---- Spacing (4px grid, density-scaled) ----------------------------- */
+  --density: 1;
+  --space-0: 0;
+  --space-px: 1px;
+  --space-0-5: 2px;
+  --space-1: 4px;
+  --space-1-5: 6px;
+  --space-2: 8px;
+  --space-2-5: 10px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  --row-height: calc(30px * var(--density));
+  --row-height-sm: calc(26px * var(--density));
+  --control-height: calc(28px * var(--density));
+  --control-height-sm: calc(24px * var(--density));
+  --header-height: 44px;
+  --tabbar-height: 34px;
+
+  /* ---- Radii (small and consistent) ----------------------------------- */
+  --radius-xs: 3px;
+  --radius-sm: 5px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-full: 999px;
+
+  /* ---- Layout -------------------------------------------------------- */
+  --sidebar-width: 244px;
+  --sidebar-min: 200px;
+  --sidebar-max: 360px;
+  --inspector-width: 320px;
+  --inspector-min: 260px;
+  --inspector-max: 520px;
+  --content-max: 1080px;
+  --doc-max: 720px;
+
+  /* ---- Motion -------------------------------------------------------- */
+  --dur-press: 80ms;
+  --dur-hover: 100ms;
+  --dur-check: 140ms;
+  --dur-tooltip: 130ms;
+  --dur-menu: 150ms;
+  --dur-popover: 160ms;
+  --dur-dialog: 190ms;
+  --dur-tab: 150ms;
+  --dur-sidebar: 210ms;
+  --dur-panel: 220ms;
+  --dur-layout: 200ms;
+  --dur-context: 260ms;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* ---- Z-index hierarchy -------------------------------------------- */
+  --z-base: 0;
+  --z-sticky: 10;
+  --z-sidebar-peek: 40;
+  --z-resize: 50;
+  --z-dropdown: 100;
+  --z-popover: 110;
+  --z-dialog: 200;
+  --z-palette: 210;
+  --z-toast: 300;
+  --z-tooltip: 400;
+
+  /* ---- Accent (user overridable) ------------------------------------ */
+  --accent: #5e7cf0;
+}
+
+/* ---- Light theme ---------------------------------------------------- */
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-app: #f7f7f8;
+  --bg-sidebar: #f7f7f8;
+  --bg-content: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-overlay: #ffffff;
+  --bg-subtle: #f4f4f5;
+  --bg-muted: #ececee;
+  --bg-input: #ffffff;
+  --bg-hover: rgb(20 20 30 / 0.045);
+  --bg-active: rgb(20 20 30 / 0.075);
+  --bg-selected: color-mix(in oklab, var(--accent) 10%, transparent);
+  --bg-selected-strong: color-mix(in oklab, var(--accent) 16%, transparent);
+  --bg-backdrop: rgb(15 15 20 / 0.18);
+
+  --fg: #1b1b1f;
+  --fg-secondary: #4a4a53;
+  --fg-muted: #75757f;
+  --fg-faint: #a2a2ab;
+  --fg-on-accent: #ffffff;
+  --fg-accent: color-mix(in oklab, var(--accent) 88%, black);
+
+  --border: #e6e6e9;
+  --border-subtle: #efeff1;
+  --border-strong: #d6d6db;
+  --border-focus: var(--accent);
+
+  --accent-hover: color-mix(in oklab, var(--accent) 90%, black);
+  --accent-subtle: color-mix(in oklab, var(--accent) 12%, transparent);
+  --focus-ring: 0 0 0 2px color-mix(in oklab, var(--accent) 45%, transparent);
+
+  --success: #1f9d61;
+  --warning: #c27a0e;
+  --danger: #d6453d;
+  --info: #3b82d6;
+  --success-subtle: color-mix(in oklab, var(--success) 12%, transparent);
+  --warning-subtle: color-mix(in oklab, var(--warning) 12%, transparent);
+  --danger-subtle: color-mix(in oklab, var(--danger) 10%, transparent);
+
+  --priority-urgent: #e5484d;
+  --priority-high: #e08a2b;
+  --priority-medium: #8a8a96;
+  --priority-low: #b4b4bd;
+
+  --shadow-xs: 0 1px 1px rgb(0 0 0 / 0.04);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.05), 0 0 0 1px rgb(0 0 0 / 0.04);
+  --shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.08), 0 0 0 1px rgb(0 0 0 / 0.06);
+  --shadow-lg: 0 16px 40px -8px rgb(0 0 0 / 0.16), 0 0 0 1px rgb(0 0 0 / 0.06);
+  --shadow-content: 0 0 0 1px var(--border), 0 1px 2px rgb(0 0 0 / 0.03);
+
+  --scrollbar: rgb(0 0 0 / 0.14);
+}
+
+/* ---- Dark theme (designed, not inverted) ------------------------------ */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-app: #0c0c0e;
+  --bg-sidebar: #0c0c0e;
+  --bg-content: #121214;
+  --bg-elevated: #18181b;
+  --bg-overlay: #1b1b1f;
+  --bg-subtle: #16161a;
+  --bg-muted: #1f1f23;
+  --bg-input: #141417;
+  --bg-hover: rgb(255 255 255 / 0.045);
+  --bg-active: rgb(255 255 255 / 0.075);
+  --bg-selected: color-mix(in oklab, var(--accent) 16%, transparent);
+  --bg-selected-strong: color-mix(in oklab, var(--accent) 24%, transparent);
+  --bg-backdrop: rgb(0 0 0 / 0.5);
+
+  --fg: #ececef;
+  --fg-secondary: #b4b4bc;
+  --fg-muted: #85858f;
+  --fg-faint: #5c5c66;
+  --fg-on-accent: #ffffff;
+  --fg-accent: color-mix(in oklab, var(--accent) 75%, white);
+
+  --border: #232327;
+  --border-subtle: #1c1c20;
+  --border-strong: #303036;
+
+  --accent-hover: color-mix(in oklab, var(--accent) 88%, white);
+  --accent-subtle: color-mix(in oklab, var(--accent) 18%, transparent);
+  --focus-ring: 0 0 0 2px color-mix(in oklab, var(--accent) 55%, transparent);
+
+  --success: #3dbb7b;
+  --warning: #e0a03a;
+  --danger: #ec5f57;
+  --info: #5a9cf0;
+
+  --priority-urgent: #f0565b;
+  --priority-high: #ee9b3f;
+  --priority-medium: #8b8b96;
+  --priority-low: #5f5f69;
+
+  --shadow-xs: 0 1px 1px rgb(0 0 0 / 0.3);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4), 0 0 0 1px rgb(255 255 255 / 0.04);
+  --shadow-md: 0 6px 16px -4px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(255 255 255 / 0.06);
+  --shadow-lg: 0 20px 50px -10px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.07);
+  --shadow-content: 0 0 0 1px var(--border);
+
+  --scrollbar: rgb(255 255 255 / 0.12);
+}
+
+/* ---- Density ---------------------------------------------------------- */
+:root[data-density="compact"] { --density: 0.88; }
+:root[data-density="comfortable"] { --density: 1.14; }
+
+/* ---- Text size -------------------------------------------------------- */
+:root[data-text-size="small"] { --text-scale: 0.93; }
+:root[data-text-size="large"] { --text-scale: 1.1; }
+:root[data-text-size="xlarge"] { --text-scale: 1.22; }
+
+/* ---- Reduced motion --------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) {
+    --dur-press: 1ms; --dur-hover: 1ms; --dur-check: 1ms; --dur-tooltip: 1ms;
+    --dur-menu: 1ms; --dur-popover: 1ms; --dur-dialog: 1ms; --dur-tab: 1ms;
+    --dur-sidebar: 1ms; --dur-panel: 1ms; --dur-layout: 1ms; --dur-context: 1ms;
+  }
+}
+:root[data-motion="reduced"] {
+  --dur-press: 1ms; --dur-hover: 1ms; --dur-check: 1ms; --dur-tooltip: 1ms;
+  --dur-menu: 1ms; --dur-popover: 1ms; --dur-dialog: 1ms; --dur-tab: 1ms;
+  --dur-sidebar: 1ms; --dur-panel: 1ms; --dur-layout: 1ms; --dur-context: 1ms;
+}

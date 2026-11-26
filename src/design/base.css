@@ -1,0 +1,78 @@
+/* Reset and global typography. Consumes tokens only. */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body, #root { height: 100%; }
+
+html {
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  font-feature-settings: var(--font-features);
+  line-height: var(--leading-normal);
+  font-weight: var(--weight-regular);
+  color: var(--fg);
+  background: var(--bg-app);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--bg-app);
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+/* Text the user owns is selectable; chrome is not. */
+input, textarea, [contenteditable], .selectable { user-select: text; -webkit-user-select: text; cursor: auto; }
+
+h1, h2, h3, h4, p, ul, ol, figure { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+a { color: inherit; text-decoration: none; }
+img, svg { display: block; flex-shrink: 0; }
+
+button, input, textarea, select {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  margin: 0;
+}
+button { background: none; border: 0; padding: 0; cursor: default; text-align: inherit; }
+input, textarea { background: transparent; border: 0; outline: none; padding: 0; }
+textarea { resize: none; }
+
+::placeholder { color: var(--fg-faint); opacity: 1; }
+::selection { background: color-mix(in oklab, var(--accent) 28%, transparent); }
+
+/* Focus: visible for keyboard users only. */
+:focus { outline: none; }
+:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius-sm); }
+/* Free-text fields show a caret; a ring around them is noise. */
+:where(input:not([type="checkbox"], [type="radio"], [type="color"]), textarea):not(.input, .task-title-input):focus-visible { box-shadow: none; }
+
+/* Thin, quiet scrollbars. */
+* { scrollbar-width: thin; scrollbar-color: var(--scrollbar) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar);
+  border-radius: 10px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-track { background: transparent; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+.tabular { font-variant-numeric: tabular-nums; }
+.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.muted { color: var(--fg-muted); }
+.faint { color: var(--fg-faint); }
+.mono { font-family: var(--font-mono); font-size: 0.92em; }
+.grow { flex: 1 1 auto; min-width: 0; }

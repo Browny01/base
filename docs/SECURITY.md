@@ -1,0 +1,20 @@
+# Security and privacy
+
+## Current state (Phase 1)
+
+- **No network.** The app makes no requests; fonts and assets are bundled. No analytics or telemetry.
+- **Desktop CSP** (`src-tauri/tauri.conf.json`): `default-src 'self'`, no remote scripts, `object-src 'none'`, `frame-ancestors 'none'`, IPC only. `style-src 'unsafe-inline'` is required for React inline styles (no user-controlled CSS is ever injected).
+- **Tauri capabilities:** `core:default` only. No filesystem, shell or HTTP plugins. Storage is reachable only through Base's own commands.
+- **SQL:** table names checked against an allowlist; all values bound as parameters (`src-tauri/src/db.rs`, tested).
+- **User content** is rendered as text by React (no `dangerouslySetInnerHTML`).
+- **Data at rest** is **not encrypted** — it relies on OS account and disk encryption. Base makes no encryption claims.
+- **Secrets:** none exist yet. `.env*` is git-ignored.
+
+## Rules for later phases
+
+- Credentials (AI keys, calendar tokens, sync tokens) go in the OS keychain via Rust (`keyring`), never in localStorage, SQLite, logs or the frontend bundle.
+- Any local API (for Bridge/MCP) is **off by default**, binds to `127.0.0.1` only, requires a scoped token, and logs every call to an audit table.
+- AI features propose changes; the user confirms. No silent deletes or bulk edits.
+- Imported HTML/Markdown is sanitised before rendering in the block editor.
+- Attachments are stored content-addressed inside the app data directory; filenames are never used as paths.
+- Sensitive journals: optional app-level lock (Phase 4) — only described as encryption if actually encrypted and reviewed.

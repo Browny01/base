@@ -1,0 +1,106 @@
+import type { LucideIcon } from "lucide-react";
+import {
+  ArrowLeft, ArrowRight, Columns2, Download, FilePlus, Focus, Inbox, Keyboard, Moon, PanelLeft, PanelRight,
+  Plus, Settings, Sun, SunMoon, Undo2, Redo2, X, Zap,
+} from "lucide-react";
+import {
+  focusedTab, currentRoute, goBack, goForward, navigate, openTab, setAppearance, toggleFocusMode,
+  toggleInspector, toggleSidebar, toggleSplit, closeTab, useUi,
+} from "@/state/ui";
+import { createPage, exportWorkspaceJson, redo, undo, useData } from "@/data/store";
+import { toast } from "@/state/toasts";
+import type { Route } from "./routes";
+
+/**
+ * Application commands. One definition feeds the command palette, keyboard
+ * shortcuts and menus, so behaviour never diverges between entry points.
+ */
+export interface Command {
+  id: string;
+  label: string;
+  group: "Create" | "Navigate" | "Layout" | "Appearance" | "Data" | "General";
+  icon: LucideIcon;
+  shortcut?: string;
+  keywords?: string;
+  run: () => void;
+}
+
+export function openPalette(mode: "all" | "goto" = "all") {
+  useUi.setState({ paletteOpen: mode });
+}
+export function openCapture() {
+  useUi.setState({ captureOpen: true, paletteOpen: false });
+}
+export function openShortcuts() {
+  useUi.setState({ shortcutsOpen: true, paletteOpen: false });
+}
+
+export function newPage(opts: { parentId?: string | null; newTab?: boolean } = {}) {
+  const page = createPage({ parentId: opts.parentId ?? null });
+  const route: Route = { kind: "page", id: page.id };
+  if (opts.newTab) openTab(route);
+  else navigate(route);
+  return page;
+}
+
+/**
+ * Context-aware "new" (⌘N / C). Views that can create inline listen for
+ * `base:new` and call preventDefault(); otherwise we fall back to capture.
+ */
+export function newInContext() {
+  const ev = new CustomEvent("base:new", { cancelable: true });
+  const handled = !window.dispatchEvent(ev);
+  if (handled) return;
+  const route = currentRoute(focusedTab());
+  if (route.kind === "pages" || route.kind === "page") newPage();
+  else openCapture();
+}
+
+export function runUndo() {
+  const label = undo();
+  if (label) toast({ title: `Undid: ${label}`, action: { label: "Redo", run: runRedo }, duration: 3000 });
+}
+export function runRedo() {
+  const label = redo();
+  if (label) toast({ title: `Redid: ${label}`, duration: 2500 });
+}
+
+export function downloadExport() {
+  const ws = useData.getState().workspaces.find((w) => w.id === useData.getState().activeWorkspaceId);
+  const blob = new Blob([exportWorkspaceJson()], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${(ws?.name ?? "workspace").replace(/[^\w-]+/g, "-").toLowerCase()}-${new Date().toISOString().slice(0, 10)}.base.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  toast({ title: "Workspace exported", description: a.download, tone: "success" });
+}
+
+export function getCommands(): Command[] {
+  return [
+    { id: "capture", label: "Quick capture", group: "Create", icon: Zap, shortcut: "capture", keywords: "inbox note idea", run: openCapture },
+    { id: "new-task", label: "New task", group: "Create", icon: Plus, keywords: "todo create", run: () => {
+      navigate({ kind: "tasks", view: "today" });
+      requestAnimationFrame(() => window.dispatchEvent(new CustomEvent("base:new", { cancelable: true })));
+    } },
+    { id: "new-page", label: "New page", group: "Create", icon: FilePlus, shortcut: "new-page", keywords: "document note create", run: () => newPage() },
+    { id: "go-inbox", label: "Go to Inbox", group: "Navigate", icon: Inbox, shortcut: "go-inbox", run: () => navigate({ kind: "inbox" }) },
+    { id: "back", label: "Go back", group: "Navigate", icon: ArrowLeft, shortcut: "back", run: goBack },
+    { id: "forward", label: "Go forward", group: "Navigate", icon: ArrowRight, shortcut: "forward", run: goForward },
+    { id: "sidebar", label: "Toggle sidebar", group: "Layout", icon: PanelLeft, shortcut: "sidebar", run: toggleSidebar },
+    { id: "inspector", label: "Toggle inspector", group: "Layout", icon: PanelRight, shortcut: "inspector", keywords: "details properties panel", run: toggleInspector },
+    { id: "split", label: "Toggle split view", group: "Layout", icon: Columns2, shortcut: "split", keywords: "side by side pane", run: toggleSplit },
+    { id: "focus-mode", label: "Toggle focus mode", group: "Layout", icon: Focus, shortcut: "focus-mode", keywords: "distraction free zen", run: toggleFocusMode },
+    { id: "new-tab", label: "New tab", group: "Layout", icon: Plus, shortcut: "new-tab", run: () => openTab({ kind: "home" }) },
+    { id: "close-tab", label: "Close tab", group: "Layout", icon: X, shortcut: "close-tab", run: () => closeTab(focusedTab().id) },
+    { id: "theme-light", label: "Use light theme", group: "Appearance", icon: Sun, keywords: "appearance mode", run: () => setAppearance({ theme: "light" }) },
+    { id: "theme-dark", label: "Use dark theme", group: "Appearance", icon: Moon, keywords: "appearance mode", run: () => setAppearance({ theme: "dark" }) },
+    { id: "theme-system", label: "Use system theme", group: "Appearance", icon: SunMoon, keywords: "appearance mode auto", run: () => setAppearance({ theme: "system" }) },
+    { id: "undo", label: "Undo", group: "General", icon: Undo2, shortcut: "undo", run: runUndo },
+    { id: "redo", label: "Redo", group: "General", icon: Redo2, shortcut: "redo", run: runRedo },
+    { id: "export", label: "Export workspace as JSON", group: "Data", icon: Download, keywords: "backup download", run: downloadExport },
+    { id: "shortcuts", label: "Keyboard shortcuts", group: "General", icon: Keyboard, shortcut: "shortcuts", keywords: "help keys", run: openShortcuts },
+    { id: "settings", label: "Open settings", group: "General", icon: Settings, shortcut: "settings", keywords: "preferences", run: () => navigate({ kind: "settings" }) },
+  ];
+}

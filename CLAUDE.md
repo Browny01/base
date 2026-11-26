@@ -1,0 +1,36 @@
+# Base
+
+Local-first personal and business operating system. React 19 + TypeScript + Vite; Tauri 2 + Rust + SQLite on desktop; IndexedDB in the browser.
+
+Full product spec: `docs/PRODUCT.md`. Don't reload it unless the task needs product scope.
+
+## Commands
+
+- `npm run dev` — web app at http://127.0.0.1:1420
+- `npm run desktop:dev` — Tauri desktop app (needs Rust + WebKitGTK on Linux)
+- `npm run typecheck` · `npm test` (Vitest) · `npm run e2e` (Playwright, builds first)
+- `cargo test --manifest-path src-tauri/Cargo.toml` — SQLite layer tests
+- `node scripts/screenshots.mjs <dir>` — light/dark screenshots of key screens (needs `npx vite preview --port 1421` running)
+
+## Layout
+
+- `src/design/` — tokens (`tokens.css`), base + component CSS, React primitives (`ui/index.tsx`). Components consume tokens only.
+- `src/app/` — shell (sidebar, tabs, panes, inspector, palette, capture), routes, module registry, shortcut registry, commands (`actions.ts`).
+- `src/data/` — `StorageAdapter` interface + IndexedDB / SQLite (Tauri) / memory adapters; `store.ts` is the only write path (`commit` → optimistic apply → undo stack → ordered persistence).
+- `src/domain/` — pure types and helpers (dates, ids, fuzzy). No React, no platform APIs.
+- `src/modules/` — feature views. One folder per module.
+- `src-tauri/` — desktop shell; `src/db.rs` owns the SQLite schema and migrations.
+
+## Rules
+
+- All writes go through `src/data/store.ts`. Never call an adapter from a view.
+- New colours, sizes, durations → add a token in `src/design/tokens.css` first.
+- New shortcut → add to `SHORTCUTS` in `src/app/shortcuts.ts` (feeds the handler, `?` dialog and hints).
+- New palette/menu action → add to `getCommands()` in `src/app/actions.ts`.
+- Lists that can grow past a few hundred rows must be virtualised (`@tanstack/react-virtual`).
+- Check rendered UI in light and dark before calling UI work done.
+- Record decisions in `docs/DECISIONS.md`, status in `docs/PROGRESS.md`.
+
+## Docs
+
+ARCHITECTURE · DATA_MODEL · DESIGN_SYSTEM · UI_REFERENCES · MOTION · PERFORMANCE · ROADMAP · DECISIONS · PROGRESS · SECURITY · TESTING — all in `docs/`.
