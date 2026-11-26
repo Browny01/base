@@ -12,6 +12,11 @@
 - **Imported backups** are parsed as JSON data only, assigned fresh ids and a new workspace; nothing in a file can overwrite existing records.
 - **Editor links** open only on ⌘/Ctrl-click, in a new window with `noopener,noreferrer`.
 - **Single instance:** a second launch only forwards `--capture`; no other arguments are acted on.
+- **Network (desktop):** only when you add a bookmark or video. Rust fetches http(s) URLs with a 10 s timeout, 5 redirects, 1 MB of HTML, 5 MB images (no SVG). Image URLs come from the fetched page, so they may not resolve to loopback/private/link-local addresses. Fetched HTML is parsed as text, never rendered.
+- **YouTube:** iframe from `youtube-nocookie.com` only after you press play; desktop CSP `frame-src` allows only that origin.
+- **Notifications:** desktop uses a Base command (no JS notification permission); browser asks for permission the first time a reminder fires.
+- **Maths:** KaTeX renders with `throwOnError: false`; its output is generated markup, not user HTML. The dialog preview uses `dangerouslySetInnerHTML` on KaTeX output only.
+- **Capture window:** same capability set as the main window; it can only create captures and hide itself.
 - **Data at rest** is **not encrypted** — it relies on OS account and disk encryption. Base makes no encryption claims.
 - **Secrets:** none exist yet. `.env*` is git-ignored.
 

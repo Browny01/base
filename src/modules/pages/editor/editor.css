@@ -271,3 +271,76 @@
 .suggest-icon svg { width: 13px; height: 13px; }
 
 @media (max-width: 760px) { .block-handle { display: none; } }
+
+/* Columns */
+.doc-prose .columns { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: var(--space-6); margin: 0.6em 0; }
+.doc-prose .column { min-width: 0; border-radius: var(--radius-sm); padding: 2px 0; }
+.doc-prose .column > * + * { margin-top: 0.35em; }
+.doc-editor:hover .doc-prose .column { box-shadow: -1px 0 0 0 transparent; }
+.doc-prose .columns:focus-within .column { box-shadow: inset 0 0 0 1px var(--border-subtle); padding: 2px 6px; }
+
+/* Maths */
+.doc-prose [data-type="block-math"] { margin: 0.8em 0; padding: var(--space-2) 0; text-align: center; cursor: pointer; border-radius: var(--radius-md); overflow-x: auto; }
+.doc-prose [data-type="block-math"]:hover, .doc-prose [data-type="inline-math"]:hover { background: var(--bg-hover); }
+.doc-prose [data-type="inline-math"] { cursor: pointer; border-radius: var(--radius-xs); padding: 0 2px; }
+.doc-prose .katex { font-size: 1.08em; }
+.math-dialog { display: flex; flex-direction: column; gap: var(--space-3); }
+.math-input { height: auto; padding: var(--space-2); resize: vertical; font-size: var(--text-sm); }
+.math-preview { min-height: 56px; display: grid; place-items: center; padding: var(--space-3); border-radius: var(--radius-md); background: var(--bg-subtle); overflow-x: auto; }
+.math-error { color: var(--danger); font-size: var(--text-xs); }
+
+/* Shared embed chrome */
+.bookmark, .video, .synced { position: relative; margin: 0.6em 0; }
+.embed-actions {
+  position: absolute; top: 6px; right: 6px; display: flex; gap: 2px; padding: 2px;
+  border-radius: var(--radius-md); background: var(--bg-overlay); box-shadow: var(--shadow-md);
+  opacity: 0; transition: opacity var(--dur-hover) var(--ease-standard);
+}
+.bookmark:hover .embed-actions, .bookmark[data-selected] .embed-actions { opacity: 1; }
+
+/* Bookmark */
+.bookmark {
+  display: flex; align-items: stretch; min-height: 96px; overflow: hidden;
+  border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--border);
+  transition: box-shadow var(--dur-hover) var(--ease-standard), background-color var(--dur-hover);
+}
+.bookmark:hover { background: var(--bg-subtle); }
+.bookmark[data-selected] { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 1px var(--accent); }
+.bookmark-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: var(--space-3) var(--space-4); }
+.bookmark-title { font-size: var(--text-md); font-weight: var(--weight-medium); color: var(--fg); width: 100%; }
+.bookmark-desc { font-size: var(--text-sm); line-height: var(--leading-snug); color: var(--fg-muted); width: 100%; field-sizing: content; min-height: 1.4em; max-height: 4.2em; overflow: hidden; }
+.bookmark-site { display: flex; align-items: center; gap: var(--space-1-5); margin-top: auto; padding-top: var(--space-1); font-size: var(--text-xs); color: var(--fg-secondary); max-width: 100%; text-align: left; cursor: pointer; }
+.bookmark-site:hover { color: var(--fg-accent); }
+.bookmark-site img { border-radius: 3px; flex-shrink: 0; }
+.bookmark-note { font-size: var(--text-xs); color: var(--fg-faint); margin-top: 2px; }
+.bookmark-thumb { width: 34%; max-width: 240px; flex-shrink: 0; object-fit: cover; border-left: 1px solid var(--border-subtle); }
+.bookmark-thumb-loading { background: linear-gradient(90deg, var(--bg-subtle), var(--bg-muted), var(--bg-subtle)); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+.bookmark-empty { min-height: 0; align-items: center; gap: var(--space-2); padding: 0 var(--space-3); height: 44px; color: var(--fg-muted); }
+.bookmark-url-input { flex: 1; font-size: var(--text-sm); color: var(--fg); }
+
+/* Video */
+.video-frame { position: relative; aspect-ratio: 16 / 9; border-radius: var(--radius-md); overflow: hidden; background: #000; }
+.video[data-selected] .video-frame { box-shadow: 0 0 0 2px var(--accent); }
+.video-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.video-facade { position: absolute; inset: 0; width: 100%; display: grid; place-items: center; cursor: pointer; background: radial-gradient(circle at 50% 40%, #2a2a30, #0b0b0d); }
+.video-facade img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.92; transition: opacity var(--dur-hover); }
+.video-facade:hover img { opacity: 1; }
+.video-play {
+  position: relative; display: grid; place-items: center; width: 64px; height: 44px; padding-left: 3px;
+  border-radius: 12px; color: #fff; background: rgb(0 0 0 / 0.65); backdrop-filter: blur(4px);
+  transition: background-color var(--dur-hover), transform var(--dur-press) var(--ease-standard);
+}
+.video-facade:hover .video-play { background: #e5484d; }
+.video-facade:active .video-play { transform: scale(0.95); }
+.video-caption { width: 100%; margin-top: var(--space-1-5); font-size: var(--text-sm); color: var(--fg-muted); text-align: center; }
+
+/* Synced block */
+.synced { padding: var(--space-2) var(--space-3) var(--space-3); border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--warning) 45%, var(--border)); }
+.synced[data-selected] { box-shadow: inset 0 0 0 1.5px var(--warning); }
+.synced-bar { display: flex; align-items: center; gap: var(--space-1-5); margin-bottom: var(--space-1); font-size: var(--text-2xs); font-weight: var(--weight-medium); color: var(--warning); text-transform: uppercase; letter-spacing: 0.04em; }
+.synced-unsync { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: var(--radius-sm); color: var(--fg-muted); text-transform: none; letter-spacing: 0; opacity: 0; transition: opacity var(--dur-hover); }
+.synced:hover .synced-unsync { opacity: 1; }
+.synced-unsync:hover { background: var(--bg-hover); color: var(--fg); }
+.synced-prose { min-height: 0; }
+.synced-missing { font-size: var(--text-sm); padding: var(--space-2) 0; }

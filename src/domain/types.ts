@@ -9,9 +9,18 @@ export type Timestamp = number;
 /** Local calendar date, `YYYY-MM-DD`. Dates without times never carry a zone. */
 export type LocalDate = string;
 
+export interface HomeWidget {
+  id: string;
+  type: string;
+  /** 1 = half width, 2 = full width. */
+  span: 1 | 2;
+}
+
 export interface Workspace {
   id: Id;
   name: string;
+  /** Per-workspace Home layout. */
+  home?: { preset: string; widgets: HomeWidget[] };
   /** Hex colour used for the workspace mark. */
   color: string;
   sortKey: number;
@@ -45,6 +54,23 @@ export interface Task extends EntityBase {
   parentId: Id | null;
   completedAt: Timestamp | null;
   sortKey: number;
+  // Phase 3 (optional: older records don't have them)
+  projectId?: Id | null;
+  milestoneId?: Id | null;
+  recurrence?: Recurrence | null;
+  /** Epoch ms. Fires while Base is running. */
+  remindAt?: Timestamp | null;
+  estimateMin?: number | null;
+}
+
+/** Date-based recurrence. Dates repeat on the calendar, so DST never shifts them. */
+export interface Recurrence {
+  freq: "daily" | "weekly" | "monthly" | "yearly";
+  interval: number;
+  /** Weekly only: 0 = Sunday … 6 = Saturday. */
+  byWeekday?: number[];
+  /** Next occurrence counts from the due date (fixed schedule) or from completion. */
+  from: "due" | "completion";
 }
 
 export interface Page extends EntityBase {
@@ -56,6 +82,13 @@ export interface Page extends EntityBase {
   parentId: Id | null;
   pinned: boolean;
   sortKey: number;
+  // Phase 2.5 / 3 (optional: older records don't have them)
+  /** Set for daily notes: one page per local date. */
+  dailyDate?: LocalDate | null;
+  aliases?: string[];
+  isTemplate?: boolean;
+  projectId?: Id | null;
+  icon?: string | null;
 }
 
 export type CaptureKind = "note" | "task" | "idea" | "link";
@@ -75,7 +108,7 @@ export interface DocNode {
   marks?: Array<{ type: string; attrs?: Record<string, unknown> }>;
 }
 
-export type EntityType = "task" | "page" | "capture" | "tag";
+export type EntityType = "task" | "page" | "capture" | "tag" | "project" | "event";
 /** link: wiki-link/mention · tag: entity tagged with a tag. */
 export type RelationKind = "link" | "tag";
 
@@ -93,15 +126,84 @@ export interface Tag extends EntityBase {
   color: string;
 }
 
+export type ProjectStatus = "planned" | "active" | "paused" | "completed" | "cancelled";
+
+export interface Project extends EntityBase {
+  name: string;
+  status: ProjectStatus;
+  priority: Priority;
+  color: string;
+  startDate: LocalDate | null;
+  targetDate: LocalDate | null;
+  /** The project's brief is a page owned by the project. */
+  briefPageId: Id | null;
+  sortKey: number;
+}
+
+export interface Milestone extends EntityBase {
+  projectId: Id;
+  name: string;
+  targetDate: LocalDate | null;
+  completedAt: Timestamp | null;
+  sortKey: number;
+}
+
+export interface CalendarEvent extends EntityBase {
+  title: string;
+  notes: string;
+  allDay: boolean;
+  /** Timed events: epoch ms. All-day events: start/end of the first day (local), plus `date`/`endDate`. */
+  start: Timestamp;
+  end: Timestamp;
+  date: LocalDate | null;
+  endDate: LocalDate | null;
+  /** IANA zone the event was created in. */
+  tz: string;
+  recurrence: Recurrence | null;
+  /** Time block for a task. */
+  taskId: Id | null;
+  color: string | null;
+}
+
+export interface TimeEntry extends EntityBase {
+  start: Timestamp;
+  /** Null while the timer is running. */
+  end: Timestamp | null;
+  note: string;
+  taskId: Id | null;
+  projectId: Id | null;
+}
+
+/** A block whose content lives here and appears in several pages. */
+export interface SyncedBlock extends EntityBase {
+  doc: DocNode;
+  content: string;
+}
+
 export interface TableMap {
   tasks: Task;
   pages: Page;
   captures: Capture;
   relations: Relation;
   tags: Tag;
+  projects: Project;
+  milestones: Milestone;
+  events: CalendarEvent;
+  timeEntries: TimeEntry;
+  syncedBlocks: SyncedBlock;
 }
 export type TableName = keyof TableMap;
-export const TABLES: TableName[] = ["tasks", "pages", "captures", "relations", "tags"];
+export const TABLES: TableName[] = ["tasks", "pages", "captures", "relations", "tags", "projects", "milestones", "events", "timeEntries", "syncedBlocks"];
+
+/** Snapshot of a page, stored outside the live tables. */
+export interface PageVersion {
+  id: Id;
+  workspaceId: Id;
+  pageId: Id;
+  at: Timestamp;
+  title: string;
+  doc: DocNode | null;
+}
 
 /** Append-only history entry. Stored, never loaded wholesale into memory. */
 export interface Activity {
@@ -139,3 +241,11 @@ export const STATUS_LABEL: Record<TaskStatus, string> = {
 };
 
 export const isTaskOpen = (t: Task) => t.status !== "done" && t.status !== "cancelled";
+
+export const PROJECT_STATUS_LABEL: Record<ProjectStatus, string> = {
+  planned: "Planned",
+  active: "Active",
+  paused: "Paused",
+  completed: "Completed",
+  cancelled: "Cancelled",
+};

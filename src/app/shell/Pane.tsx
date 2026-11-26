@@ -16,6 +16,11 @@ const PagesListView = lazy(() => import("@/modules/pages/PagesList"));
 const PlannedView = lazy(() => import("@/modules/planned/Planned"));
 const TrashView = lazy(() => import("@/modules/trash/Trash"));
 const TagView = lazy(() => import("@/modules/pages/TagView"));
+const DailyView = lazy(() => import("@/modules/pages/DailyView"));
+const GraphView = lazy(() => import("@/modules/graph/GraphView"));
+const ProjectsView = lazy(() => import("@/modules/projects/ProjectsList"));
+const ProjectView = lazy(() => import("@/modules/projects/ProjectView"));
+const CalendarView = lazy(() => import("@/modules/calendar/CalendarView"));
 
 interface PaneCtx {
   pane: PaneId;
@@ -73,6 +78,16 @@ function RouteView({ route, scrollKey }: { route: Route; scrollKey: string }) {
       return <TrashView scrollKey={scrollKey} />;
     case "tag":
       return <TagView id={route.id} scrollKey={scrollKey} />;
+    case "daily":
+      return <DailyView date={route.date} scrollKey={scrollKey} />;
+    case "graph":
+      return <GraphView />;
+    case "projects":
+      return <ProjectsView scrollKey={scrollKey} />;
+    case "project":
+      return <ProjectView id={route.id} tab={route.tab ?? "overview"} scrollKey={scrollKey} />;
+    case "calendar":
+      return <CalendarView view={route.view ?? "week"} date={route.date} />;
   }
 }
 

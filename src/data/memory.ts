@@ -1,4 +1,4 @@
-import type { Activity, BackupMeta, Id, TableMap, TableName, Workspace } from "@/domain/types";
+import type { Activity, BackupMeta, Id, PageVersion, TableMap, TableName, Workspace } from "@/domain/types";
 import { TABLES } from "@/domain/types";
 import type { StorageAdapter } from "./adapter";
 
@@ -10,6 +10,8 @@ export class MemoryAdapter implements StorageAdapter {
   private tables = Object.fromEntries(TABLES.map((t) => [t, new Map()])) as { [K in TableName]: Map<Id, TableMap[K]> };
   private attachments = new Map<Id, { bytes: Uint8Array; mime: string }>();
   private activity: Activity[] = [];
+  private versions: PageVersion[] = [];
+  private cache = new Map<Id, string>();
   private backups = new Map<Id, { meta: BackupMeta; json: string }>();
 
   async open() {}
@@ -44,6 +46,18 @@ export class MemoryAdapter implements StorageAdapter {
   }
   async listActivity(entityId: Id, limit: number) {
     return this.activity.filter((a) => a.entityId === entityId).sort((a, b) => b.at - a.at).slice(0, limit);
+  }
+  async readWorkspaceCache(id: Id) {
+    return this.cache.get(id) ?? null;
+  }
+  async writeWorkspaceCache(id: Id, json: string) {
+    this.cache.set(id, json);
+  }
+  async putPageVersion(v: PageVersion) {
+    this.versions.push(clone(v));
+  }
+  async listPageVersions(pageId: Id, limit: number) {
+    return this.versions.filter((v) => v.pageId === pageId).sort((a, b) => b.at - a.at).slice(0, limit).map(clone);
   }
   async putBackup(meta: BackupMeta, json: string) {
     this.backups.set(meta.id, { meta: clone(meta), json });

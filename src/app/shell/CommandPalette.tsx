@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as RDialog from "@radix-ui/react-dialog";
-import { CircleCheck, Clock, CornerDownLeft, FileSearch, FileText, Hash, Search, Trash2 } from "lucide-react";
+import { CircleCheck, Clock, CornerDownLeft, FileSearch, FileText, FolderKanban, Hash, Search, Trash2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useUi, navigate, openTab } from "@/state/ui";
 import { useData } from "@/data/store";
@@ -13,7 +13,7 @@ import { shortcutById } from "../shortcuts";
 import { getCommands } from "../actions";
 import { MODULES, PRIMARY_NAV } from "../modules";
 import { TASK_VIEWS, routeKey, type Route } from "../routes";
-import { pageTitle, routeMeta } from "../routeMeta";
+import { pageTitle, routeMeta, storeTitleOf } from "../routeMeta";
 
 interface Item {
   id: string;
@@ -29,7 +29,7 @@ interface Item {
   score?: number;
 }
 
-const GROUP_ORDER = ["Recent", "Navigate", "Create", "Pages", "Content", "Tags", "Tasks", "Layout", "Appearance", "Data", "General"];
+const GROUP_ORDER = ["Recent", "Navigate", "Create", "Projects", "Pages", "Content", "Tags", "Tasks", "Layout", "Appearance", "Data", "General"];
 const PER_GROUP = 8;
 
 function Highlight({ text, indices }: { text: string; indices?: number[] }): ReactNode {
@@ -100,7 +100,7 @@ function PaletteBody({ mode, onClose }: { mode: "all" | "goto"; onClose: () => v
 
   const results = useMemo(() => {
     const q = deferred.trim();
-    const pageTitleOf = (id: string) => tables.pages.get(id)?.title;
+    const pageTitleOf = storeTitleOf;
     const out: Item[] = [];
     const commands: Item[] =
       mode === "goto"
@@ -134,11 +134,21 @@ function PaletteBody({ mode, onClose }: { mode: "all" | "goto"; onClose: () => v
     for (const p of tables.pages.values()) {
       if (p.deletedAt) continue;
       const title = pageTitle(p.title);
-      const m = fuzzyMatch(q, title);
+      let m = fuzzyMatch(q, title);
+      // Aliases match too; highlight only applies to the title.
+      if (!m && p.aliases?.length) {
+        const am = p.aliases.map((a) => fuzzyMatch(q, a)).find(Boolean);
+        if (am) m = { score: am.score - 5, indices: [] };
+      }
       if (m) {
         out.push({ id: `page:${p.id}`, label: title, group: "Pages", icon: FileText, route: { kind: "page", id: p.id }, score: m.score, indices: m.indices });
         if (++pageHits > 200) break;
       }
+    }
+    for (const pr of tables.projects.values()) {
+      if (pr.deletedAt) continue;
+      const m = fuzzyMatch(q, pr.name);
+      if (m) out.push({ id: `project:${pr.id}`, label: pr.name, group: "Projects", icon: FolderKanban, route: { kind: "project", id: pr.id }, score: m.score + 50, indices: m.indices });
     }
     for (const tag of tables.tags.values()) {
       if (tag.deletedAt) continue;

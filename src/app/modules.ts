@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
-  BarChart3, BookOpenText, Calendar, CircleCheck, Database, FileText, FolderKanban, GraduationCap,
+  BarChart3, BookOpenText, NotebookPen, Waypoints, Calendar, CircleCheck, Database, FileText, FolderKanban, GraduationCap,
   Home, Inbox, Library, Repeat, Target, Users, Wallet,
 } from "lucide-react";
 import type { Route } from "./routes";
@@ -21,13 +21,14 @@ export const PRIMARY_NAV: ModuleDef[] = [
   { id: "inbox", label: "Inbox", icon: Inbox, route: { kind: "inbox" }, description: "Everything you captured" },
   { id: "tasks", label: "My tasks", icon: CircleCheck, route: { kind: "tasks", view: "today" }, description: "Today, upcoming and someday" },
   { id: "pages", label: "Pages", icon: FileText, route: { kind: "pages" }, description: "Documents and notes" },
+  { id: "daily", label: "Today's note", icon: NotebookPen, route: { kind: "daily" }, description: "A page for each day" },
 ];
 
 export const MODULES: ModuleDef[] = [
-  { id: "projects", label: "Projects", icon: FolderKanban, route: { kind: "module", id: "projects" }, phase: 3,
+  { id: "projects", label: "Projects", icon: FolderKanban, route: { kind: "projects" },
     description: "Plan work with milestones, timelines and documents. Progress rolls up from tasks.",
     connects: ["Tasks", "Pages", "Goals", "Finance"] },
-  { id: "calendar", label: "Calendar", icon: Calendar, route: { kind: "module", id: "calendar" }, phase: 3,
+  { id: "calendar", label: "Calendar", icon: Calendar, route: { kind: "calendar" },
     description: "Time-block tasks, plan your week and track where time actually goes.",
     connects: ["Tasks", "Habits", "Journal"] },
   { id: "goals", label: "Goals", icon: Target, route: { kind: "module", id: "goals" }, phase: 4,
@@ -60,3 +61,5 @@ export const MODULES: ModuleDef[] = [
 ];
 
 export const moduleById = (id: string) => MODULES.find((m) => m.id === id);
+
+export const GRAPH_MODULE: ModuleDef = { id: "graph", label: "Graph", icon: Waypoints, route: { kind: "graph" }, description: "How your pages connect" };

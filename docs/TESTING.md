@@ -10,7 +10,14 @@
 
 Playwright builds and serves the production bundle (`vite build && vite preview` on :1421). If a preview server is already running on 1421 it is reused — rebuild first or stop it, otherwise tests run against stale code.
 
-## Covered now (Phase 2 additions)
+## Covered now (Phase 2.5/3 additions)
+
+- Unit: recurrence (intervals, weekdays, month-end clamping, leap years, DST ranges), link-preview parsing and YouTube URLs, graph building/orphans, calendar helpers (weeks, month grid, overlap packing, DST-stable recurring events, multi-day all-day), recurring completion + undo, page versions, daily notes, aliases, project progress, subtask index, timers, synced blocks, snapshot load + reconcile keeping concurrent edits, backup round-trip of projects/milestones/events/home layout.
+- E2E (`planning.spec.ts`): projects with keyboard, calendar drag-create + task drop + month + reload, recurring task, daily note + Home layout persistence, columns/YouTube paste/bookmark fallback/version history, graph + orphans filter, timer badge.
+- Rust: v3 tables, page versions, cache read/write, URL/IP validation for fetches.
+- Visual: `node scripts/phase3-shots.mjs <dir> [dark|light]`.
+
+## Covered (Phase 2)
 
 - Document helpers: text projection, links, headings, plain-text conversion, link remapping.
 - Search index: tokenising with diacritics, AND + prefix semantics, title weighting, updates/removals, snippets, 10k-document timing.

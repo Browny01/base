@@ -58,7 +58,7 @@ interface UiState {
   shortcutsOpen: boolean;
 }
 
-export const DEFAULT_SECTIONS = ["pinned", "pages", "tags", "modules", "recent"];
+export const DEFAULT_SECTIONS = ["pinned", "projects", "pages", "tags", "modules", "recent"];
 
 const newTabId = () => Math.random().toString(36).slice(2, 10);
 const firstTab: Tab = { id: "t-home", history: [{ kind: "home" }], index: 0 };
@@ -115,8 +115,11 @@ function updateTab(id: string, fn: (t: Tab) => Tab) {
   set((s) => ({ tabs: s.tabs.map((t) => (t.id === id ? fn(t) : t)) }));
 }
 
-function pushRecent(route: Route) {
-  if (route.kind === "settings") return;
+function pushRecent(input: Route) {
+  if (input.kind === "settings") return;
+  // Sub-views (project tabs, calendar dates) collapse into one recent entry.
+  const route: Route =
+    input.kind === "project" ? { kind: "project", id: input.id } : input.kind === "calendar" ? { kind: "calendar" } : input.kind === "daily" ? { kind: "daily" } : input;
   set((s) => ({ recent: [route, ...s.recent.filter((r) => !sameRoute(r, route))].slice(0, 12) }));
 }
 

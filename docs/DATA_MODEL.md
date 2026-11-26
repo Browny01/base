@@ -29,6 +29,23 @@ Attachment{ id = sha256, mime, bytes }                                  // conte
 BackupMeta{ id, createdAt, reason, workspaces, records, bytes }          // + JSON payload
 ```
 
+Phase 2.5/3 additions:
+
+```ts
+Page      += dailyDate?, aliases?, isTemplate?, projectId?
+Task      += projectId?, milestoneId?, recurrence?, remindAt?, estimateMin?
+Project   { …common, name, status, priority, color, startDate, targetDate, briefPageId, sortKey }
+Milestone { …common, projectId, name, targetDate, completedAt, sortKey }
+CalendarEvent { …common, title, notes, allDay, start, end, date, endDate, tz, recurrence, taskId, color }
+TimeEntry { …common, start, end|null, note, taskId, projectId }
+SyncedBlock { …common, doc, content }
+PageVersion { id, workspaceId, pageId, at, title, doc }        // not loaded into memory
+Recurrence { freq: daily|weekly|monthly|yearly, interval, byWeekday?, from: due|completion }
+Workspace += home?: { preset, widgets: [{ id, type, span }] }
+```
+
+New document nodes: `columns`/`column`, `inlineMath`/`blockMath { latex }`, `bookmark { url, title, description, siteName, image, favicon, status }`, `youtube { videoId, start, title, thumb, url }`, `syncedBlock { blockId }`.
+
 Page documents: custom node `wikiLink { pageId, label }` (label is a snapshot for search/export; the UI shows the live title), `callout { tone }`, `image { src: "attachment:<sha256>" }`.
 
 `status`: `todo | in_progress | waiting | done | cancelled`. `priority`: 0 none, 1 urgent, 2 high, 3 medium, 4 low (sort order 1→4, then none).
@@ -80,4 +97,4 @@ Append-only `activity`, written by `commit()`: one row per changed task/page per
 
 ### Schema versions
 
-IndexedDB v2 and SQLite `user_version` 2 add relations, tags, attachments, activity and the backup index. Both migrate forward in place; v1 data is untouched.
+v3 adds projects, milestones, events, timeEntries, syncedBlocks and page versions; v4 adds the workspace snapshot cache. IndexedDB v2 and SQLite `user_version` 2 add relations, tags, attachments, activity and the backup index. Both migrate forward in place; v1 data is untouched.

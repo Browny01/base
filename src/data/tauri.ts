@@ -1,4 +1,4 @@
-import type { Activity, BackupMeta, Id, TableMap, TableName, Workspace } from "@/domain/types";
+import type { Activity, BackupMeta, Id, PageVersion, TableMap, TableName, Workspace } from "@/domain/types";
 import type { StorageAdapter } from "./adapter";
 
 type Invoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
@@ -49,6 +49,18 @@ export class TauriSqliteAdapter implements StorageAdapter {
   }
   listActivity(entityId: Id, limit: number) {
     return this.invoke<Activity[]>("db_list_activity", { entityId, limit });
+  }
+  readWorkspaceCache(id: Id) {
+    return this.invoke<string | null>("db_read_cache", { workspaceId: id });
+  }
+  writeWorkspaceCache(id: Id, json: string) {
+    return this.invoke<void>("db_write_cache", { workspaceId: id, json });
+  }
+  putPageVersion(v: PageVersion) {
+    return this.invoke<void>("db_put_page_version", { version: v });
+  }
+  listPageVersions(pageId: Id, limit: number) {
+    return this.invoke<PageVersion[]>("db_list_page_versions", { pageId, limit });
   }
   putBackup(meta: BackupMeta, json: string) {
     return this.invoke<void>("backup_write", { meta, json });

@@ -36,9 +36,11 @@ function WikiLinkView({ node }: NodeViewProps) {
 function linkItems(query: string, insert: (id: string, label: string) => void, selfId: string): SuggestionItem[] {
   const pages = [...useData.getState().tables.pages.values()].filter((p) => !p.deletedAt && p.id !== selfId);
   const q = query.trim();
-  const ranked = q ? fuzzyFilter(pages, q, (p) => pageTitle(p.title), 8).map((r) => r.item) : pages.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 8);
+  const ranked = q
+    ? fuzzyFilter(pages, q, (p) => [pageTitle(p.title), ...(p.aliases ?? [])].join(" · "), 8).map((r) => r.item)
+    : pages.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 8);
   const items: SuggestionItem[] = ranked.map((p) => ({ id: p.id, label: pageTitle(p.title), icon: FileText, run: () => insert(p.id, pageTitle(p.title)) }));
-  if (q && !ranked.some((p) => p.title.toLowerCase() === q.toLowerCase())) {
+  if (q && !ranked.some((p) => p.title.toLowerCase() === q.toLowerCase() || p.aliases?.some((a) => a.toLowerCase() === q.toLowerCase()))) {
     items.push({
       id: "create",
       label: `Create page “${q}”`,

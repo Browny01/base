@@ -6,6 +6,11 @@ import { backlinksOf, unlinkedMentionsOf, useData } from "@/data/store";
 import { docHeadings, wordCount } from "@/domain/doc";
 import { navigate } from "@/state/ui";
 import { ActivityList } from "./ActivityList";
+import { lazy, Suspense } from "react";
+
+// Graph rendering (d3-force) loads only when a page's inspector opens.
+const AliasesEditor = lazy(() => import("@/modules/pages/PageExtras").then((m) => ({ default: m.AliasesEditor })));
+const LocalGraph = lazy(() => import("@/modules/pages/PageExtras").then((m) => ({ default: m.LocalGraph })));
 import { TaskDetails } from "@/modules/tasks/TaskDetails";
 import { formatRelativeTime } from "@/domain/dates";
 import { isTaskOpen } from "@/domain/types";
@@ -70,6 +75,14 @@ function PageInfo({ id }: { id: string }) {
           ))}
         </div>
       )}
+      <div className="inspector-section">
+        <div className="inspector-label">Aliases</div>
+        <Suspense fallback={null}><AliasesEditor pageId={id} /></Suspense>
+      </div>
+      <div className="inspector-section">
+        <div className="inspector-label">Local graph</div>
+        <Suspense fallback={null}><LocalGraph pageId={id} /></Suspense>
+      </div>
       <div className="inspector-section">
         <div className="inspector-label">History</div>
         <ActivityList entityId={id} updatedAt={page.updatedAt} />

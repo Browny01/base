@@ -1,9 +1,15 @@
 import { create } from "zustand";
-import type { Activity, BackupMeta, Capture, CaptureKind, DocNode, EntityType, Id, Page, Relation, Tag, Task, TableMap, TableName, Workspace } from "@/domain/types";
+import type {
+  Activity, BackupMeta, CalendarEvent, Capture, CaptureKind, DocNode, EntityType, HomeWidget, Id, Milestone, Page, PageVersion, Project,
+  Relation, SyncedBlock, Tag, Task, TableMap, TableName, TimeEntry, Workspace,
+} from "@/domain/types";
 import { TABLES } from "@/domain/types";
 import { newId } from "@/domain/ids";
 import { today } from "@/domain/dates";
 import { docLinks, docToText, remapDocLinks, textToDoc } from "@/domain/doc";
+import { nextOccurrence } from "@/domain/recurrence";
+import { addDays, formatLongDate, parseLocalDate } from "@/domain/dates";
+import { BUILTIN_TEMPLATES } from "@/domain/templates";
 import type { StorageAdapter } from "./adapter";
 import { toast } from "@/state/toasts";
 
@@ -44,8 +50,8 @@ interface DataState {
   canRedo: boolean;
 }
 
-const emptyTables = (): Tables => ({ tasks: new Map(), pages: new Map(), captures: new Map(), relations: new Map(), tags: new Map() });
-const zeroVersions = (): Record<TableName, number> => ({ tasks: 0, pages: 0, captures: 0, relations: 0, tags: 0 });
+const emptyTables = (): Tables => Object.fromEntries(TABLES.map((t) => [t, new Map()])) as unknown as Tables;
+const zeroVersions = (): Record<TableName, number> => Object.fromEntries(TABLES.map((t) => [t, 0])) as Record<TableName, number>;
 
 export const useData = create<DataState>(() => ({
   status: "loading",
@@ -101,30 +107,119 @@ export async function initData(a: StorageAdapter, opts: { seed?: boolean } = {})
   }
 }
 
-export async function switchWorkspace(id: Id) {
-  if (!adapter) throw new Error("Data not initialised");
-  const started = performance.now();
-  const a = adapter;
-  const loaded = await Promise.all(TABLES.map((t) => a.list(t, id)));
+// ---------------------------------------------------------------------------
+// Workspace loading: cached snapshot first, tables reconciled in the background
+
+const CACHE_VERSION = 1;
+let loadSeq = 0;
+/** Records changed since the cached snapshot was shown; they win over the background read. */
+let touchedSinceCache: Map<TableName, Set<Id>> | null = null;
+let hydrated: Promise<void> = Promise.resolve();
+
+/** Resolves when the active workspace has been read from its tables (not just the cache). */
+export function whenHydrated() {
+  return hydrated;
+}
+
+function showTables(id: Id, rows: Record<string, AnyRecord[]>, resetHistory: boolean) {
   const tables = emptyTables();
-  TABLES.forEach((t, i) => {
+  for (const t of TABLES) {
     const map = tables[t] as Map<Id, AnyRecord>;
-    for (const r of loaded[i]!) map.set(r.id, r);
-  });
-  undoStack.length = 0;
-  redoStack.length = 0;
-  const v = get().versions;
-  const versions = { ...v };
-  for (const t of TABLES) versions[t] += 1;
-  set({ activeWorkspaceId: id, tables, versions, canUndo: false, canRedo: false });
-  for (const l of loadListeners) l(id);
-  safeLocal(() => localStorage.setItem(LAST_WS_KEY, id));
-  if (import.meta.env.DEV) {
-    console.debug(`[base] workspace loaded in ${(performance.now() - started).toFixed(1)}ms`, {
-      tasks: tables.tasks.size,
-      pages: tables.pages.size,
-    });
+    for (const r of rows[t] ?? []) map.set(r.id, r);
   }
+  if (resetHistory) {
+    undoStack.length = 0;
+    redoStack.length = 0;
+  }
+  const versions = { ...get().versions };
+  for (const t of TABLES) versions[t] += 1;
+  set({ activeWorkspaceId: id, tables, versions, ...(resetHistory ? { canUndo: false, canRedo: false } : {}) });
+  for (const l of loadListeners) l(id);
+}
+
+export async function switchWorkspace(id: Id, opts: { fresh?: boolean } = {}) {
+  if (!adapter) throw new Error("Data not initialised");
+  const a = adapter;
+  const seq = ++loadSeq;
+  const started = performance.now();
+  performance.mark("base:ws-read-start");
+  safeLocal(() => localStorage.setItem(LAST_WS_KEY, id));
+
+  let fromCache = false;
+  if (!opts.fresh) {
+    try {
+      const json = await a.readWorkspaceCache(id);
+      const c = json ? (JSON.parse(json) as { v: number; ws: Id; tables: Record<string, AnyRecord[]> }) : null;
+      if (seq !== loadSeq) return;
+      if (c && c.v === CACHE_VERSION && c.ws === id) {
+        touchedSinceCache = new Map();
+        showTables(id, c.tables, true);
+        fromCache = true;
+        performance.mark("base:ws-cache-shown");
+      }
+    } catch (err) {
+      console.warn("[base] workspace cache unreadable; loading tables", err);
+    }
+  }
+
+  const readTables = async () => {
+    const loaded = await Promise.all(TABLES.map((t) => a.list(t, id)));
+    performance.mark("base:ws-read-end");
+    if (seq !== loadSeq) return;
+    const rows: Record<string, AnyRecord[]> = {};
+    TABLES.forEach((t, i) => (rows[t] = loaded[i]!));
+    if (fromCache && touchedSinceCache) {
+      // Keep anything edited while the cached snapshot was on screen.
+      const cur = get().tables;
+      for (const [t, ids] of touchedSinceCache) {
+        const byId = new Map(rows[t]!.map((r) => [r.id, r]));
+        for (const rid of ids) {
+          const live = (cur[t] as Map<Id, AnyRecord>).get(rid);
+          if (live) byId.set(rid, live);
+          else byId.delete(rid);
+        }
+        rows[t] = [...byId.values()];
+      }
+    }
+    touchedSinceCache = null;
+    showTables(id, rows, !fromCache);
+    performance.mark("base:ws-applied");
+    if (import.meta.env.DEV) {
+      console.debug(`[base] workspace ${fromCache ? "reconciled" : "loaded"} in ${(performance.now() - started).toFixed(1)}ms`);
+    }
+    // Refresh the snapshot once per load; also on hide (see watchCacheWrites).
+    // After bulk changes (fresh loads) write it now so a reload can't show the old state.
+    if (opts.fresh) await writeCache();
+    else setTimeout(() => void writeCache(), 1500);
+  };
+
+  hydrated = readTables();
+  if (!fromCache) await hydrated;
+}
+
+async function writeCache() {
+  const a = adapter;
+  const { activeWorkspaceId: ws, tables } = get();
+  if (!a || !ws || touchedSinceCache) return;
+  const out: Record<string, AnyRecord[]> = {};
+  for (const t of TABLES) out[t] = [...(tables[t] as Map<Id, AnyRecord>).values()];
+  try {
+    await a.writeWorkspaceCache(ws, JSON.stringify({ v: CACHE_VERSION, ws, savedAt: Date.now(), tables: out }));
+  } catch (err) {
+    console.warn("[base] couldn't write workspace cache", err);
+  }
+}
+
+/** Writes the startup snapshot when the window is hidden (the cheapest moment to pay for it). */
+export function watchCacheWrites() {
+  let dirty = false;
+  onCommit(() => (dirty = true));
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden" && dirty) {
+      dirty = false;
+      void writeCache();
+    }
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -137,6 +232,7 @@ function apply(changes: Change[], direction: "forward" | "backward") {
     const rec = direction === "forward" ? c.after : c.before;
     const id = (c.after ?? c.before)!.id;
     const map = tables[c.table] as Map<Id, AnyRecord>;
+    if (touchedSinceCache) (touchedSinceCache.get(c.table) ?? touchedSinceCache.set(c.table, new Set()).get(c.table)!).add(id);
     if (rec) map.set(id, rec);
     else map.delete(id);
     bumped[c.table] += 1;
@@ -189,7 +285,7 @@ function notify(changes: Change[]) {
 // ---------------------------------------------------------------------------
 // Activity history
 
-const ENTITY_OF: Partial<Record<TableName, EntityType>> = { tasks: "task", pages: "page" };
+const ENTITY_OF: Partial<Record<TableName, EntityType>> = { tasks: "task", pages: "page", projects: "project", events: "event" };
 /** Silent edits (typing) are logged at most once per entity per window. */
 const SILENT_WINDOW = 10 * 60_000;
 const lastSilent = new Map<Id, number>();
@@ -327,6 +423,7 @@ export function toggleTaskDone(id: Id) {
   const t = getRecord("tasks", id);
   if (!t) return;
   const done = t.status === "done";
+  if (!done && t.recurrence) return completeRecurring(t);
   patchRecord(
     "tasks",
     id,
@@ -545,7 +642,7 @@ export async function generateTestData(taskCount: number, pageCount: number) {
     });
   }
   for (let s = 0; s < pages.length; s += CHUNK) await adapter.putMany("pages", pages.slice(s, s + CHUNK));
-  await switchWorkspace(workspaceId);
+  await switchWorkspace(workspaceId, { fresh: true });
 }
 
 export async function removeTestData() {
@@ -555,7 +652,7 @@ export async function removeTestData() {
     const ids = [...tables[table].values()].filter((r) => r.title.startsWith("[test] ")).map((r) => r.id);
     for (let s = 0; s < ids.length; s += 5000) await adapter.deleteMany(table, ids.slice(s, s + 5000));
   }
-  await switchWorkspace(wsId());
+  await switchWorkspace(wsId(), { fresh: true });
 }
 
 // ---------------------------------------------------------------------------
@@ -569,6 +666,7 @@ export function savePageDoc(id: Id, doc: DocNode, opts: { title?: string } = {})
   const before = getRecord("pages", id);
   if (!before) return;
   const now = Date.now();
+  maybeSnapshot(before, now);
   const after: Page = { ...before, doc, content: docToText(doc), updatedAt: now, ...(opts.title !== undefined ? { title: opts.title } : {}) };
   const changes: Change[] = [{ table: "pages", before, after }];
   const wanted = docLinks(doc);
@@ -605,13 +703,14 @@ export function backlinksOf(id: Id): Page[] {
 
 /** Pages that mention `title` in plain text without linking to it. */
 export function unlinkedMentionsOf(id: Id, title: string, limit = 20): Page[] {
-  const t = title.trim().toLowerCase();
-  if (t.length < 3) return [];
+  const names = [title, ...(getRecord("pages", id)?.aliases ?? [])].map((x) => x.trim().toLowerCase()).filter((x) => x.length >= 3);
+  if (!names.length) return [];
   const linked = new Set(backlinksOf(id).map((p) => p.id));
   const out: Page[] = [];
   for (const p of get().tables.pages.values()) {
     if (p.id === id || p.deletedAt || linked.has(p.id)) continue;
-    if (p.content.toLowerCase().includes(t)) {
+    const text = p.content.toLowerCase();
+    if (names.some((n) => text.includes(n))) {
       out.push(p);
       if (out.length >= limit) break;
     }
@@ -783,17 +882,10 @@ export function attachmentUrl(id: string): Promise<string | null> {
 // ---------------------------------------------------------------------------
 // Backups, export and import
 
-export interface WorkspaceSnapshot {
-  workspace: Workspace;
-  tasks: Task[];
-  pages: Page[];
-  captures: Capture[];
-  relations: Relation[];
-  tags: Tag[];
-}
+export type WorkspaceSnapshot = { workspace: Workspace } & Partial<{ [K in TableName]: TableMap[K][] }>;
 export interface BackupFile {
   format: "base-backup";
-  version: 2;
+  version: 2 | 3;
   createdAt: string;
   workspaces: WorkspaceSnapshot[];
 }
@@ -801,17 +893,17 @@ export interface BackupFile {
 async function snapshot(workspaceIds?: Id[]): Promise<BackupFile> {
   if (!adapter) throw new Error("Data not initialised");
   await flushWrites();
-  const all = await adapter.listWorkspaces();
+  const a = adapter;
+  const all = await a.listWorkspaces();
   const chosen = all.filter((w) => !w.archivedAt && (!workspaceIds || workspaceIds.includes(w.id)));
   const workspaces: WorkspaceSnapshot[] = [];
   for (const ws of chosen) {
-    const [tasks, pages, captures, relations, tags] = await Promise.all([
-      adapter.list("tasks", ws.id), adapter.list("pages", ws.id), adapter.list("captures", ws.id),
-      adapter.list("relations", ws.id), adapter.list("tags", ws.id),
-    ]);
-    workspaces.push({ workspace: ws, tasks, pages, captures, relations, tags });
+    const lists = await Promise.all(TABLES.map((t) => a.list(t, ws.id)));
+    const snap: WorkspaceSnapshot = { workspace: ws };
+    TABLES.forEach((t, i) => ((snap as Record<string, unknown>)[t] = lists[i]));
+    workspaces.push(snap);
   }
-  return { format: "base-backup", version: 2, createdAt: new Date().toISOString(), workspaces };
+  return { format: "base-backup", version: 3, createdAt: new Date().toISOString(), workspaces };
 }
 
 const AUTO_KEEP = 10;
@@ -821,7 +913,7 @@ export async function createBackup(reason: BackupMeta["reason"]): Promise<Backup
   if (!adapter) throw new Error("Data not initialised");
   const snap = await snapshot();
   const json = JSON.stringify(snap);
-  const records = snap.workspaces.reduce((n, w) => n + w.tasks.length + w.pages.length + w.captures.length + w.relations.length + w.tags.length, 0);
+  const records = snap.workspaces.reduce((n, w) => n + TABLES.reduce((m, t) => m + (w[t]?.length ?? 0), 0), 0);
   const meta: BackupMeta = { id: newId(), createdAt: Date.now(), reason, workspaces: snap.workspaces.length, records, bytes: json.length };
   await adapter.putBackup(meta, json);
   if (reason === "auto") {
@@ -855,6 +947,17 @@ export async function exportWorkspaceJson(): Promise<string> {
   return JSON.stringify(await snapshot(id ? [id] : undefined), null, 2);
 }
 
+/** Fields that hold ids of other records and must follow the remap on import. */
+const REF_FIELDS: Partial<Record<TableName, string[]>> = {
+  tasks: ["parentId", "projectId", "milestoneId"],
+  pages: ["parentId", "projectId"],
+  projects: ["briefPageId"],
+  milestones: ["projectId"],
+  events: ["taskId"],
+  timeEntries: ["taskId", "projectId"],
+  relations: ["fromId", "toId"],
+};
+
 /**
  * Imports a backup or export as *new* workspaces. Every id is remapped, so a
  * restore never overwrites or collides with existing data.
@@ -864,30 +967,30 @@ export async function importBackupJson(json: string, label = "restored"): Promis
   const parsed = JSON.parse(json) as { format?: string; workspaces?: WorkspaceSnapshot[]; workspace?: Workspace };
   let snaps: WorkspaceSnapshot[];
   if (parsed.format === "base-backup" && Array.isArray(parsed.workspaces)) snaps = parsed.workspaces;
-  else if (parsed.format === "base-workspace" && parsed.workspace) {
-    // Phase 1 single-workspace export.
-    const p = parsed as unknown as WorkspaceSnapshot;
-    snaps = [{ workspace: p.workspace, tasks: p.tasks ?? [], pages: p.pages ?? [], captures: p.captures ?? [], relations: [], tags: [] }];
-  } else throw new Error("Not a Base backup file");
+  else if (parsed.format === "base-workspace" && parsed.workspace) snaps = [parsed as unknown as WorkspaceSnapshot]; // Phase 1 export
+  else throw new Error("Not a Base backup file");
 
   const created: Workspace[] = [];
   for (const snap of snaps) {
     const map = new Map<Id, Id>();
-    const remap = (id: Id | null) => (id ? (map.get(id) ?? id) : id);
-    const fresh = (id: Id) => {
-      const n = newId();
-      map.set(id, n);
-      return n;
-    };
+    for (const t of TABLES) for (const r of (snap[t] ?? []) as AnyRecord[]) map.set(r.id, newId());
     const stamp = new Date().toISOString().slice(0, 10);
     const ws = await createWorkspace(`${snap.workspace.name} (${label} ${stamp})`);
-    for (const t of TABLES) for (const r of (snap as unknown as Record<TableName, AnyRecord[]>)[t] ?? []) fresh(r.id);
-    const fix = <T extends AnyRecord>(r: T): T => ({ ...r, id: map.get(r.id)!, workspaceId: ws.id });
-    await adapter.putMany("tasks", snap.tasks.map((t) => ({ ...fix(t), parentId: remap(t.parentId) })));
-    await adapter.putMany("pages", snap.pages.map((p) => ({ ...fix(p), doc: remapDocLinks(p.doc ?? null, map), parentId: remap(p.parentId) })));
-    await adapter.putMany("captures", snap.captures.map(fix));
-    await adapter.putMany("tags", snap.tags.map(fix));
-    await adapter.putMany("relations", snap.relations.map((r) => ({ ...fix(r), fromId: remap(r.fromId)!, toId: remap(r.toId)! })));
+    if (snap.workspace.home) await updateWorkspace(ws.id, { home: snap.workspace.home });
+    for (const t of TABLES) {
+      const rows = (snap[t] ?? []) as AnyRecord[];
+      if (!rows.length) continue;
+      const fixed = rows.map((r) => {
+        const out: Record<string, unknown> = { ...r, id: map.get(r.id)!, workspaceId: ws.id };
+        for (const f of REF_FIELDS[t] ?? []) {
+          const v = out[f];
+          if (typeof v === "string") out[f] = map.get(v) ?? v;
+        }
+        if ((t === "pages" || t === "syncedBlocks") && out.doc) out.doc = remapDocLinks(out.doc as DocNode, map);
+        return out as unknown as AnyRecord;
+      });
+      for (let i = 0; i < fixed.length; i += 5000) await adapter.putMany(t, fixed.slice(i, i + 5000) as never);
+    }
     created.push(ws);
   }
   return created;
@@ -898,4 +1001,268 @@ export async function restoreBackup(id: Id): Promise<Workspace[]> {
   const json = await adapter.readBackup(id);
   if (!json) throw new Error("Backup not found");
   return importBackupJson(json, "restored");
+}
+
+/** Re-reads one table from storage (another window — the desktop capture window — wrote to it). */
+export async function reloadTable(table: TableName) {
+  const ws = get().activeWorkspaceId;
+  if (!adapter || !ws) return;
+  const rows = await adapter.list(table, ws);
+  const map = get().tables[table] as Map<Id, AnyRecord>;
+  map.clear();
+  for (const r of rows) map.set(r.id, r);
+  set({ versions: { ...get().versions, [table]: get().versions[table] + 1 } });
+}
+
+// ---------------------------------------------------------------------------
+// Recurring tasks
+
+/** Completing a recurring task completes this instance and creates the next one, in one undo step. */
+function completeRecurring(t: Task) {
+  const now = Date.now();
+  const rule = t.recurrence!;
+  const t0 = today();
+  const anchor = rule.from === "completion" ? t0 : (t.dueDate ?? t0);
+  const after = rule.from === "completion" ? t0 : (t.dueDate ?? t0);
+  const nextDue = nextOccurrence(rule, anchor, after);
+  const shift = t.dueDate ? Math.round((parseLocalDate(nextDue).getTime() - parseLocalDate(t.dueDate).getTime()) / 86_400_000) : 0;
+  const next: Task = {
+    ...t,
+    id: newId(now),
+    createdAt: now,
+    updatedAt: now,
+    status: "todo",
+    completedAt: null,
+    dueDate: nextDue,
+    startDate: t.startDate ? addDays(t.startDate, shift) : null,
+    remindAt: t.remindAt ? t.remindAt + shift * 86_400_000 : null,
+  };
+  const done: Task = { ...t, status: "done", completedAt: now, updatedAt: now, recurrence: null };
+  commit("Complete recurring task", [
+    { table: "tasks", before: t, after: done },
+    { table: "tasks", before: null, after: next },
+  ]);
+  return next;
+}
+
+// ---------------------------------------------------------------------------
+// Page versions
+
+const VERSION_EVERY = 10 * 60_000;
+const lastVersionAt = new Map<Id, number>();
+
+/** Snapshots the page's previous state at most every 10 minutes of editing. */
+function maybeSnapshot(before: Page, now: number) {
+  const a = adapter;
+  if (!a || !before.doc) return;
+  if (now - (lastVersionAt.get(before.id) ?? 0) < VERSION_EVERY) return;
+  lastVersionAt.set(before.id, now);
+  const v: PageVersion = { id: newId(now), workspaceId: before.workspaceId, pageId: before.id, at: before.updatedAt, title: before.title, doc: before.doc };
+  writeChain = writeChain.then(() => a.putPageVersion(v)).catch((e) => console.error("[base] version", e));
+}
+
+export function listPageVersions(pageId: Id, limit = 50): Promise<PageVersion[]> {
+  return adapter ? flushWrites().then(() => adapter!.listPageVersions(pageId, limit)) : Promise.resolve([]);
+}
+
+/** Restores a version. The current state is snapshotted first, so restoring is itself reversible. */
+export function restorePageVersion(v: PageVersion) {
+  const cur = getRecord("pages", v.pageId);
+  if (!cur) return;
+  lastVersionAt.delete(v.pageId);
+  savePageDoc(v.pageId, v.doc ?? { type: "doc", content: [{ type: "paragraph" }] }, { title: v.title });
+}
+
+// ---------------------------------------------------------------------------
+// Daily notes, aliases, templates
+
+export function dailyNoteFor(date: string): Page | undefined {
+  for (const p of get().tables.pages.values()) if (p.dailyDate === date && !p.deletedAt) return p;
+  return undefined;
+}
+
+export function getOrCreateDailyNote(date: string): Page {
+  const existing = dailyNoteFor(date);
+  if (existing) return existing;
+  const doc = BUILTIN_TEMPLATES.find((t) => t.id === "daily")!.doc();
+  return createPage({ title: formatLongDate(parseLocalDate(date)), dailyDate: date, doc, content: docToText(doc), sortKey: -parseLocalDate(date).getTime() });
+}
+
+export function setAliases(pageId: Id, aliases: string[]) {
+  const clean = [...new Set(aliases.map((a) => a.trim()).filter(Boolean))];
+  patchRecord("pages", pageId, { aliases: clean }, "Edit aliases");
+}
+
+export function setTemplate(pageId: Id, isTemplate: boolean) {
+  patchRecord("pages", pageId, { isTemplate }, isTemplate ? "Make template" : "Remove template");
+}
+
+export function createPageFromTemplate(doc: DocNode, title = "", extra: Partial<Page> = {}): Page {
+  const copy = structuredClone(doc);
+  return createPage({ title, doc: copy, content: docToText(copy), ...extra });
+}
+
+// ---------------------------------------------------------------------------
+// Synced blocks
+
+export function createSyncedBlock(doc: DocNode): SyncedBlock {
+  const now = Date.now();
+  const block: SyncedBlock = { ...base(now), doc, content: docToText(doc) };
+  commit("Create synced block", [{ table: "syncedBlocks", before: null, after: block }]);
+  return block;
+}
+
+export function saveSyncedBlock(id: Id, doc: DocNode) {
+  const before = getRecord("syncedBlocks", id);
+  if (!before) return;
+  commit("Edit synced block", [{ table: "syncedBlocks", before, after: { ...before, doc, content: docToText(doc), updatedAt: Date.now() } }], { undoable: false });
+}
+
+/** Pages whose documents reference a synced block. */
+export function syncedBlockUsage(id: Id): Page[] {
+  const out: Page[] = [];
+  const needle = `"blockId":"${id}"`;
+  for (const p of get().tables.pages.values()) if (!p.deletedAt && p.doc && JSON.stringify(p.doc).includes(needle)) out.push(p);
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Projects and milestones
+
+const PROJECT_COLORS = ["#5e7cf0", "#2fa57a", "#d9822b", "#c2569b", "#7a68e0", "#3497b8", "#c9a227", "#d4504a"];
+
+export function createProject(input: Partial<Project> & { name: string }): Project {
+  const now = Date.now();
+  const brief = BUILTIN_TEMPLATES.find((t) => t.id === "project-brief")!.doc();
+  const project: Project = {
+    ...base(now),
+    status: "active",
+    priority: 0,
+    color: PROJECT_COLORS[get().tables.projects.size % PROJECT_COLORS.length]!,
+    startDate: null,
+    targetDate: null,
+    briefPageId: null,
+    sortKey: now,
+    ...input,
+  };
+  const page: Page = {
+    ...base(now + 1), title: `${project.name} brief`, doc: brief, content: docToText(brief), parentId: null, pinned: false,
+    sortKey: now, projectId: project.id,
+  };
+  project.briefPageId = page.id;
+  commit("Create project", [
+    { table: "projects", before: null, after: project },
+    { table: "pages", before: null, after: page },
+  ]);
+  return project;
+}
+
+export function createMilestone(projectId: Id, name: string, targetDate: string | null = null): Milestone {
+  const now = Date.now();
+  const m: Milestone = { ...base(now), projectId, name, targetDate, completedAt: null, sortKey: now };
+  commit("Create milestone", [{ table: "milestones", before: null, after: m }]);
+  return m;
+}
+
+export interface ProjectProgress {
+  total: number;
+  done: number;
+  ratio: number;
+}
+
+/** Progress = completed / (all − cancelled) of the project's top-level and sub tasks. */
+export function projectProgress(projectId: Id, milestoneId?: Id): ProjectProgress {
+  let total = 0;
+  let done = 0;
+  for (const t of get().tables.tasks.values()) {
+    if (t.deletedAt || t.projectId !== projectId || t.status === "cancelled") continue;
+    if (milestoneId && t.milestoneId !== milestoneId) continue;
+    total++;
+    if (t.status === "done") done++;
+  }
+  return { total, done, ratio: total ? done / total : 0 };
+}
+
+// ---------------------------------------------------------------------------
+// Calendar events
+
+export function createEvent(input: Partial<CalendarEvent> & { title: string; start: number; end: number }): CalendarEvent {
+  const now = Date.now();
+  const ev: CalendarEvent = {
+    ...base(now),
+    notes: "",
+    allDay: false,
+    date: null,
+    endDate: null,
+    tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    recurrence: null,
+    taskId: null,
+    color: null,
+    ...input,
+  };
+  commit(input.taskId ? "Schedule task" : "Create event", [{ table: "events", before: null, after: ev }]);
+  return ev;
+}
+
+// ---------------------------------------------------------------------------
+// Time tracking
+
+export function runningEntry(): TimeEntry | undefined {
+  for (const e of get().tables.timeEntries.values()) if (!e.deletedAt && e.end === null) return e;
+  return undefined;
+}
+
+/** Starts a timer; a running one is stopped in the same undo step. */
+export function startTimer(opts: { taskId?: Id | null; projectId?: Id | null; note?: string } = {}): TimeEntry {
+  const now = Date.now();
+  const changes: Change[] = [];
+  const running = runningEntry();
+  if (running) changes.push({ table: "timeEntries", before: running, after: { ...running, end: now, updatedAt: now } });
+  const task = opts.taskId ? getRecord("tasks", opts.taskId) : undefined;
+  const entry: TimeEntry = {
+    ...base(now), start: now, end: null, note: opts.note ?? "", taskId: opts.taskId ?? null, projectId: opts.projectId ?? task?.projectId ?? null,
+  };
+  changes.push({ table: "timeEntries", before: null, after: entry });
+  commit("Start timer", changes);
+  return entry;
+}
+
+export function stopTimer() {
+  const running = runningEntry();
+  if (running) patchRecord("timeEntries", running.id, { end: Date.now() }, "Stop timer");
+}
+
+export function trackedMs(filter: (e: TimeEntry) => boolean, now = Date.now()): number {
+  let ms = 0;
+  for (const e of get().tables.timeEntries.values()) if (!e.deletedAt && filter(e)) ms += (e.end ?? now) - e.start;
+  return ms;
+}
+
+// ---------------------------------------------------------------------------
+// Home layout
+
+export async function setHomeLayout(preset: string, widgets: HomeWidget[]) {
+  const id = get().activeWorkspaceId;
+  if (id) await updateWorkspace(id, { home: { preset, widgets } });
+}
+
+// ---------------------------------------------------------------------------
+// Derived indexes (cached per table version)
+
+let subtaskCache: { version: number; map: Map<Id, { total: number; done: number }> } | null = null;
+
+/** parentId → subtask counts. Rebuilt at most once per change to the tasks table. */
+export function subtaskStats(): Map<Id, { total: number; done: number }> {
+  const { versions, tables } = get();
+  if (subtaskCache?.version === versions.tasks) return subtaskCache.map;
+  const map = new Map<Id, { total: number; done: number }>();
+  for (const t of tables.tasks.values()) {
+    if (!t.parentId || t.deletedAt) continue;
+    const s = map.get(t.parentId) ?? { total: 0, done: 0 };
+    s.total++;
+    if (t.status === "done" || t.status === "cancelled") s.done++;
+    map.set(t.parentId, s);
+  }
+  subtaskCache = { version: versions.tasks, map };
+  return map;
 }

@@ -1,5 +1,17 @@
 # Progress
 
+## 2026-11-26 — Phase 2.5 and Phase 3
+
+**Knowledge (2.5):** daily notes (`g d`, previous/next day, date picker), page aliases (match in `[[`, palette and unlinked mentions), global graph (`g g`) and local graph in the inspector, Pages filters (All / Daily notes / Templates / Orphans), templates (4 built-in + "Use as template", insert from `/` or the palette), version history (snapshot every 10 min of editing; restore saves the current state first), synced blocks (`/synced`, edit anywhere, "Unsync"), columns (`/2 columns`, `/3 columns`), maths (`/equation`, `/inline formula`, live KaTeX preview), YouTube (`/video` or paste a link; nothing loads from YouTube until you press play), bookmarks (`/bookmark` or paste a link on an empty line; title/description/site/thumbnail fetched and stored locally; title and description stay editable; "Turn into link").
+
+**Productivity (3):** projects (`g o`), milestones, progress rings in the sidebar, project tasks grouped by milestone with full keyboard support, documents tab, timeline; subtasks; recurring tasks (daily, weekdays, weekly, fortnightly, monthly, quarterly, yearly; from due date or completion); reminders (OS notification + toast; missed ones up to 12 h fire on launch); calendar (`g c`; day/week/month; drag to create, drag to move, resize; recurring and all-day events; tasks due shown; drag a task from the side panel to time-block it; `t`, `j/k`, `d/w/m`); timers (start from any task, badge in the tab bar, totals per task and project); Home with widgets (Today, Agenda, Inbox, Today's note, Upcoming deadlines, Active projects, Time tracked, This week, Pinned, Recently edited), presets (Today, Personal, Business, Weekly review) and Customize mode.
+
+**Platform:** storage v3/v4 on IndexedDB and SQLite (projects, milestones, events, time entries, synced blocks, page versions, workspace snapshot). Desktop: link fetching in Rust (http(s) only, size/time limits, images refused from private networks), native notifications, separate always-on-top capture window for `base --capture`.
+
+**Verified:** 71 unit tests, 22 e2e tests, 6 Rust tests; screenshots of every new view in light and dark; desktop launched against the Phase 2 database, migrated to v4, opened the capture window (confirmed via `hyprctl clients`). Bugs found and fixed during review: KaTeX broken by a CSS class collision (`.vlist`), formatting menu shown over embeds in production builds, columns caret, project-list keyboard, stale-snapshot reload after bulk changes, a per-row O(n) subtask count.
+
+**Limitations:** bookmarks in the *browser* build only get previews from sites that allow cross-origin requests (most don't); the desktop app fetches any site. Synced block text isn't in full-text search yet. Reminders only fire while Base is running. Recurring events are edited as a whole series. On Hyprland, the capture window tiles unless you add a float rule (README).
+
 ## 2026-11-26 — Phase 2: documents and knowledge
 
 **Works now:**

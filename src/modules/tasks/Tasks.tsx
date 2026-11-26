@@ -36,10 +36,11 @@ export function buildRows(view: TaskView, tasks: Iterable<Task>, keep: ReadonlyS
         if (visible(t) && t.dueDate && t.dueDate > now) list.push(t);
         break;
       case "anytime":
-        if (visible(t) && !t.someday) list.push(t);
+        // Subtasks live under their parent unless they have their own date.
+        if (visible(t) && !t.someday && (!t.parentId || t.dueDate)) list.push(t);
         break;
       case "someday":
-        if (visible(t) && t.someday) list.push(t);
+        if (visible(t) && t.someday && !t.parentId) list.push(t);
         break;
       case "logbook":
         if (!isTaskOpen(t) || keep.has(t.id)) list.push(t);
@@ -213,7 +214,7 @@ export function TasksView({ view, scrollKey }: { view: TaskView; scrollKey: stri
             {empty.text}
           </EmptyState>
         ) : (
-          <div role="listbox" aria-label="Tasks" className="vlist" style={{ height: virtualizer.getTotalSize() }}>
+          <div role="listbox" aria-label="Tasks" className="vrows" style={{ height: virtualizer.getTotalSize() }}>
             {virtualizer.getVirtualItems().map((vi) => {
               const row = rows[vi.index]!;
               const style: React.CSSProperties = { transform: `translateY(${vi.start}px)`, height: vi.size };

@@ -9,7 +9,9 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
 use std::path::Path;
 
-const TABLES: &[&str] = &["tasks", "pages", "captures", "relations", "tags"];
+const TABLES: &[&str] = &[
+    "tasks", "pages", "captures", "relations", "tags", "projects", "milestones", "events", "timeEntries", "syncedBlocks",
+];
 
 /// Ordered, append-only migrations. Index + 1 is the schema version.
 const MIGRATIONS: &[&str] = &[
@@ -77,6 +79,59 @@ const MIGRATIONS: &[&str] = &[
         id TEXT PRIMARY KEY,
         created_at INTEGER NOT NULL,
         meta TEXT NOT NULL
+     );",
+    // v3: projects, milestones, calendar events, time entries, synced blocks, page versions
+    "CREATE TABLE projects (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX projects_workspace ON projects(workspace_id);
+     CREATE TABLE milestones (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX milestones_workspace ON milestones(workspace_id);
+     CREATE TABLE events (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX events_workspace ON events(workspace_id);
+     CREATE TABLE timeEntries (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX timeEntries_workspace ON timeEntries(workspace_id);
+     CREATE TABLE syncedBlocks (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX syncedBlocks_workspace ON syncedBlocks(workspace_id);
+     CREATE TABLE page_versions (
+        id TEXT PRIMARY KEY,
+        page_id TEXT NOT NULL,
+        at INTEGER NOT NULL,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX page_versions_page ON page_versions(page_id, at);",
+    // v4: startup snapshot per workspace (a cache; tables stay authoritative)
+    "CREATE TABLE workspace_cache (
+        workspace_id TEXT PRIMARY KEY,
+        json TEXT NOT NULL
      );",
 ];
 
@@ -254,6 +309,40 @@ impl Db {
             .collect()
     }
 
+    pub fn put_page_version(&mut self, v: &Value) -> Result<(), String> {
+        self.conn
+            .execute(
+                "INSERT OR REPLACE INTO page_versions (id, page_id, at, data) VALUES (?1, ?2, ?3, ?4)",
+                params![str_field(v, "id")?, str_field(v, "pageId")?, v.get("at").and_then(Value::as_i64).unwrap_or(0), v.to_string()],
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn list_page_versions(&self, page_id: &str, limit: i64) -> Result<Vec<Value>, String> {
+        let mut stmt = self
+            .conn
+            .prepare_cached("SELECT data FROM page_versions WHERE page_id = ?1 ORDER BY at DESC LIMIT ?2")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt.query_map(params![page_id, limit], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?;
+        rows.map(|r| r.map_err(|e| e.to_string()).and_then(|s| serde_json::from_str(&s).map_err(|e| e.to_string())))
+            .collect()
+    }
+
+    pub fn read_cache(&self, workspace_id: &str) -> Result<Option<String>, String> {
+        self.conn
+            .query_row("SELECT json FROM workspace_cache WHERE workspace_id = ?1", [workspace_id], |r| r.get(0))
+            .optional()
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn write_cache(&mut self, workspace_id: &str, json: &str) -> Result<(), String> {
+        self.conn
+            .execute("INSERT OR REPLACE INTO workspace_cache (workspace_id, json) VALUES (?1, ?2)", params![workspace_id, json])
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
     pub fn put_backup_meta(&mut self, meta: &Value) -> Result<(), String> {
         self.conn
             .execute(
@@ -323,6 +412,22 @@ mod tests {
         db.delete_backup_meta("b1").unwrap();
         assert!(db.list_backup_meta().unwrap().is_empty());
         assert!(safe_id("abc123").is_ok() && safe_id("../x").is_err());
+    }
+
+    #[test]
+    fn v3_tables_and_page_versions() {
+        let mut db = Db::open_in_memory().unwrap();
+        for t in ["projects", "milestones", "events", "timeEntries", "syncedBlocks"] {
+            db.put_many(t, &[task(&format!("{t}1"), "w")]).unwrap();
+            assert_eq!(db.count(t, "w").unwrap(), 1, "{t}");
+        }
+        db.put_page_version(&json!({"id": "v1", "pageId": "p", "at": 1})).unwrap();
+        db.put_page_version(&json!({"id": "v2", "pageId": "p", "at": 2})).unwrap();
+        assert_eq!(db.list_page_versions("p", 10).unwrap()[0]["id"], "v2");
+        assert!(db.read_cache("w").unwrap().is_none());
+        db.write_cache("w", "{}").unwrap();
+        db.write_cache("w", "{\"v\":1}").unwrap();
+        assert_eq!(db.read_cache("w").unwrap().unwrap(), "{\"v\":1}");
     }
 
     #[test]

@@ -1,4 +1,5 @@
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
+import { orphanIds } from "@/domain/graph";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { FilePlus, FileText } from "lucide-react";
 import { Button, ContextMenu, EmptyState, Kbd } from "@/design/ui";
@@ -14,10 +15,18 @@ export default function PagesListView({ scrollKey }: { scrollKey: string }) {
   const tables = useData((s) => s.tables);
   const version = useData((s) => s.versions.pages);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const [filter, setFilter] = useState<"all" | "daily" | "templates" | "orphans">("all");
+  const rv = useData((s) => s.versions.relations);
   const pages = useMemo(
-    () => [...tables.pages.values()].filter((p) => !p.deletedAt).sort((a, b) => b.updatedAt - a.updatedAt),
+    () => {
+      const live = [...tables.pages.values()].filter((p) => !p.deletedAt);
+      const orphans = filter === "orphans" ? orphanIds(live, tables.relations.values()) : null;
+      return live
+        .filter((p) => (filter === "daily" ? !!p.dailyDate : filter === "templates" ? !!p.isTemplate : filter === "orphans" ? orphans!.has(p.id) : true))
+        .sort((a, b) => (filter === "daily" ? (b.dailyDate ?? "").localeCompare(a.dailyDate ?? "") : b.updatedAt - a.updatedAt));
+    },
     // Version signals changes to the in-place map.
-    [tables, version],
+    [tables, version, rv, filter], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const parentTitle = (id: string | null) => (id ? pageTitle(tables.pages.get(id)?.title) : null);
   const v = useVirtualizer({
@@ -38,8 +47,13 @@ export default function PagesListView({ scrollKey }: { scrollKey: string }) {
           </Button>
         }
       />
-      <div className="view-toolbar">
-        <span className="view-count tabular" style={{ marginLeft: 0 }}>{pages.length.toLocaleString()} pages · sorted by last edited</span>
+      <div className="view-toolbar" role="tablist" aria-label="Page filters">
+        {(["all", "daily", "templates", "orphans"] as const).map((f) => (
+          <button key={f} role="tab" aria-selected={filter === f} className="view-tab" onClick={() => setFilter(f)}>
+            {f === "all" ? "All" : f === "daily" ? "Daily notes" : f === "templates" ? "Templates" : "Orphans"}
+          </button>
+        ))}
+        <span className="view-count tabular">{pages.length.toLocaleString()} {filter === "orphans" ? "unlinked pages" : "pages"}</span>
       </div>
       <PaneBody scrollKey={scrollKey} bodyRef={bodyRef}>
         {pages.length === 0 ? (
@@ -47,7 +61,7 @@ export default function PagesListView({ scrollKey }: { scrollKey: string }) {
             Pages hold notes, plans and documents. Nest them to build your own structure.
           </EmptyState>
         ) : (
-          <div className="vlist" role="list" style={{ height: v.getTotalSize() }}>
+          <div className="vrows" role="list" style={{ height: v.getTotalSize() }}>
             {v.getVirtualItems().map((vi) => {
               const p = pages[vi.index]!;
               const parent = parentTitle(p.parentId);

@@ -1,6 +1,6 @@
-import { ArrowRight, Calendar, CalendarClock, CalendarX, Check, CircleDashed, CircleDot, Clock3, Moon, PanelRight, RotateCcw, Trash2, XCircle } from "lucide-react";
+import { Timer, ArrowRight, Calendar, CalendarClock, CalendarX, Check, CircleDashed, CircleDot, Clock3, Moon, PanelRight, RotateCcw, Trash2, XCircle } from "lucide-react";
 import type { MenuEntry } from "@/design/ui";
-import { getRecord, patchMany, patchRecord, softDelete, toggleTaskDone } from "@/data/store";
+import { getRecord, patchMany, patchRecord, softDelete, startTimer, toggleTaskDone } from "@/data/store";
 import { addDays, nextWeek, today } from "@/domain/dates";
 import { PRIORITY_LABEL, STATUS_LABEL, type Id, type Priority, type Task, type TaskStatus } from "@/domain/types";
 import { toast } from "@/state/toasts";
@@ -78,6 +78,7 @@ export function taskMenu(task: Task): MenuEntry[] {
       ],
     },
     { type: "separator" },
+    { label: "Start timer", icon: Timer, onSelect: () => startTimer({ taskId: task.id }) },
     { label: "Show details", icon: PanelRight, onSelect: () => useUi.setState({ selection: { kind: "task", id: task.id }, inspectorOpen: true }) },
     { type: "separator" },
     { label: "Delete", icon: Trash2, danger: true, hint: "⌫", onSelect: () => deleteTasks([task.id]) },

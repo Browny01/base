@@ -1,56 +1,77 @@
-import { useCallback, useMemo, useState } from "react";
-import { ArrowRight, FileText, Inbox, Pin, Sun, Zap } from "lucide-react";
-import { useData, createCapture, toggleTaskDone } from "@/data/store";
-import { formatLongDate, formatRelativeTime, greeting, today } from "@/domain/dates";
-import { isTaskOpen, type Id } from "@/domain/types";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+import {
+  ArrowDown, ArrowRight, ArrowUp, Diamond, FileText, Inbox, LayoutGrid, Maximize2, Minimize2, NotebookPen, Pin, Plus, Sun, Timer, X, Zap,
+} from "lucide-react";
+import {
+  useData, createCapture, toggleTaskDone, setHomeLayout, projectProgress, trackedMs, dailyNoteFor, getOrCreateDailyNote, runningEntry,
+} from "@/data/store";
+import { addDays, formatDueDate, formatLongDate, formatRelativeTime, greeting, parseLocalDate, today } from "@/domain/dates";
+import { atTime, formatDuration, formatTime, startOfWeek } from "@/domain/calendar";
+import { isTaskOpen, type HomeWidget, type Id } from "@/domain/types";
 import { navigate, setSelection, useUi } from "@/state/ui";
-import { Kbd } from "@/design/ui";
+import { Button, DropdownMenu, IconButton, Kbd } from "@/design/ui";
 import { toast } from "@/state/toasts";
 import { PaneBody, PaneHeader } from "@/app/shell/Pane";
 import { pageTitle } from "@/app/routeMeta";
 import { TaskRow } from "../tasks/TaskRow";
+import { occurrences } from "../calendar/events";
+import { ProjectRing } from "../projects/ProjectRing";
+import { ProgressBar } from "../projects/projectUi";
+import { useNow } from "@/app/shell/TimerBadge";
 
-const TODAY_LIMIT = 8;
+// ---------------------------------------------------------------------------
+// Registry and presets
 
-function SectionHead({ title, count, onMore, moreLabel = "View all" }: { title: string; count?: number; onMore?: () => void; moreLabel?: string }) {
-  return (
-    <div className="home-section-head">
-      <h2>{title}</h2>
-      {count !== undefined && <span className="faint tabular">{count}</span>}
-      {onMore && (
-        <button className="home-more" onClick={onMore}>
-          {moreLabel} <ArrowRight size={12} strokeWidth={2} />
-        </button>
-      )}
-    </div>
-  );
+interface WidgetDef {
+  type: string;
+  title: string;
+  render: () => ReactNode;
 }
 
+const WIDGETS: WidgetDef[] = [
+  { type: "today", title: "Today", render: () => <TodayWidget /> },
+  { type: "agenda", title: "Agenda", render: () => <AgendaWidget /> },
+  { type: "inbox", title: "Inbox", render: () => <InboxWidget /> },
+  { type: "daily", title: "Today's note", render: () => <DailyWidget /> },
+  { type: "deadlines", title: "Upcoming deadlines", render: () => <DeadlinesWidget /> },
+  { type: "projects", title: "Active projects", render: () => <ProjectsWidget /> },
+  { type: "time", title: "Time tracked", render: () => <TimeWidget /> },
+  { type: "week", title: "This week", render: () => <WeekWidget /> },
+  { type: "pinned", title: "Pinned", render: () => <PinnedWidget /> },
+  { type: "recent", title: "Recently edited", render: () => <RecentWidget /> },
+];
+const widgetDef = (t: string) => WIDGETS.find((w) => w.type === t);
+
+const w = (type: string, span: 1 | 2 = 1): HomeWidget => ({ id: type, type, span });
+export const PRESETS: Record<string, { label: string; widgets: HomeWidget[] }> = {
+  today: { label: "Today", widgets: [w("today"), w("agenda"), w("inbox"), w("daily"), w("deadlines", 2)] },
+  personal: { label: "Personal", widgets: [w("today"), w("daily"), w("pinned"), w("recent"), w("time", 2)] },
+  business: { label: "Business", widgets: [w("projects", 2), w("deadlines"), w("agenda"), w("today"), w("time")] },
+  weekly: { label: "Weekly review", widgets: [w("week", 2), w("projects"), w("time"), w("deadlines", 2)] },
+};
+
+function useLayout() {
+  const home = useData((s) => s.workspaces.find((x) => x.id === s.activeWorkspaceId)?.home);
+  return home ?? { preset: "today", widgets: PRESETS.today!.widgets };
+}
+
+// ---------------------------------------------------------------------------
+
 export function HomeView({ scrollKey }: { scrollKey: string }) {
-  const tables = useData((s) => s.tables);
-  const v = useData((s) => s.versions);
-  const selection = useUi((s) => (s.selection?.kind === "task" ? s.selection.id : null));
-  const [keep, setKeep] = useState<Set<Id>>(() => new Set());
+  const layout = useLayout();
+  const [editing, setEditing] = useState(false);
   const [capture, setCapture] = useState("");
+  const counts = useHeroCounts();
 
-  const data = useMemo(() => {
-    const t = today();
-    const todayTasks = [...tables.tasks.values()]
-      .filter((x) => !x.deletedAt && (isTaskOpen(x) || keep.has(x.id)) && !x.someday && ((x.dueDate && x.dueDate <= t) || (x.startDate && x.startDate <= t)))
-      .sort((a, b) => (a.priority || 9) - (b.priority || 9) || a.sortKey - b.sortKey);
-    const pages = [...tables.pages.values()].filter((p) => !p.deletedAt);
-    const recent = [...pages].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 6);
-    const pinned = pages.filter((p) => p.pinned).sort((a, b) => a.sortKey - b.sortKey);
-    const inbox = [...tables.captures.values()].filter((c) => !c.deletedAt && !c.processedAt).sort((a, b) => b.createdAt - a.createdAt);
-    return { todayTasks, recent, pinned, inbox };
-    // Versions signal changes to the in-place maps.
-  }, [tables, v.tasks, v.pages, v.captures, keep]);
-
-  const onToggle = useCallback((id: Id) => {
-    setKeep((k) => new Set(k).add(id));
-    toggleTaskDone(id);
-  }, []);
-  const onSelect = useCallback((id: Id) => setSelection({ kind: "task", id }), []);
+  const save = (widgets: HomeWidget[], preset = "custom") => void setHomeLayout(preset, widgets);
+  const move = (i: number, d: -1 | 1) => {
+    const next = [...layout.widgets];
+    const j = i + d;
+    if (j < 0 || j >= next.length) return;
+    [next[i], next[j]] = [next[j]!, next[i]!];
+    save(next);
+  };
+  const missing = WIDGETS.filter((d) => !layout.widgets.some((x) => x.type === d.type));
 
   const submitCapture = () => {
     const text = capture.trim();
@@ -60,18 +81,34 @@ export function HomeView({ scrollKey }: { scrollKey: string }) {
     toast({ title: "Captured to Inbox", duration: 2500 });
   };
 
-  const open = data.todayTasks.filter((t) => isTaskOpen(t)).length;
-
   return (
     <>
-      <PaneHeader />
+      <PaneHeader
+        actions={
+          <>
+            <DropdownMenu
+              align="end"
+              trigger={<Button size="sm"><LayoutGrid strokeWidth={1.75} /> {PRESETS[layout.preset]?.label ?? "Custom"}</Button>}
+              items={[
+                { type: "label", label: "Layout preset" },
+                ...Object.entries(PRESETS).map(([id, p]) => ({ label: p.label, checked: layout.preset === id, onSelect: () => save(p.widgets, id) })),
+                { label: "Custom", checked: !PRESETS[layout.preset], disabled: true, onSelect: () => {} },
+              ]}
+            />
+            <Button size="sm" variant={editing ? "primary" : "ghost"} onClick={() => setEditing((e) => !e)}>
+              {editing ? "Done" : "Customize"}
+            </Button>
+          </>
+        }
+      />
       <PaneBody scrollKey={scrollKey}>
         <div className="home">
           <header className="home-hero">
             <h1>{greeting()}</h1>
             <p className="muted">
-              {formatLongDate()} · {open ? `${open} ${open === 1 ? "task" : "tasks"} for today` : "Nothing due today"}
-              {data.inbox.length ? ` · ${data.inbox.length} in inbox` : ""}
+              {formatLongDate()} · {counts.open ? `${counts.open} ${counts.open === 1 ? "task" : "tasks"} for today` : "Nothing due today"}
+              {counts.events ? ` · ${counts.events} ${counts.events === 1 ? "event" : "events"}` : ""}
+              {counts.inbox ? ` · ${counts.inbox} in inbox` : ""}
             </p>
           </header>
 
@@ -87,74 +124,375 @@ export function HomeView({ scrollKey }: { scrollKey: string }) {
             {capture ? <Kbd keys="enter" /> : <Kbd keys="q" />}
           </label>
 
-          <div className="home-grid">
-            <section className="home-section">
-              <SectionHead title="Today" count={open} onMore={() => navigate({ kind: "tasks", view: "today" })} />
-              {data.todayTasks.length ? (
-                <div role="listbox" aria-label="Today's tasks" className="home-list">
-                  {data.todayTasks.slice(0, TODAY_LIMIT).map((t) => (
-                    <TaskRow key={t.id} id={t.id} selected={selection === t.id} editing={false} onSelect={onSelect} onToggle={onToggle} onEdit={() => {}} />
-                  ))}
-                  {data.todayTasks.length > TODAY_LIMIT && (
-                    <button className="home-overflow" onClick={() => navigate({ kind: "tasks", view: "today" })}>
-                      {data.todayTasks.length - TODAY_LIMIT} more
-                    </button>
+          <div className="widgets" data-editing={editing || undefined}>
+            {layout.widgets.map((wd, i) => {
+              const def = widgetDef(wd.type);
+              if (!def) return null;
+              return (
+                <section key={wd.id} className="widget" data-span={wd.span} aria-label={def.title}>
+                  {editing && (
+                    <div className="widget-tools">
+                      <span className="widget-tools-name" />
+                      <IconButton icon={ArrowUp} size="sm" label="Move up" disabled={i === 0} onClick={() => move(i, -1)} />
+                      <IconButton icon={ArrowDown} size="sm" label="Move down" disabled={i === layout.widgets.length - 1} onClick={() => move(i, 1)} />
+                      <IconButton
+                        icon={wd.span === 2 ? Minimize2 : Maximize2}
+                        size="sm"
+                        label={wd.span === 2 ? "Half width" : "Full width"}
+                        onClick={() => save(layout.widgets.map((x) => (x.id === wd.id ? { ...x, span: x.span === 2 ? 1 : 2 } : x)))}
+                      />
+                      <IconButton icon={X} size="sm" label="Remove widget" onClick={() => save(layout.widgets.filter((x) => x.id !== wd.id))} />
+                    </div>
                   )}
-                </div>
-              ) : (
-                <div className="home-empty">
-                  <Sun size={14} strokeWidth={1.75} /> A clear day. Schedule tasks with <Kbd keys="t" /> from any task list.
-                </div>
-              )}
-
-              <SectionHead title="Inbox" count={data.inbox.length} onMore={() => navigate({ kind: "inbox" })} moreLabel="Process" />
-              {data.inbox.length ? (
-                <div className="home-list">
-                  {data.inbox.slice(0, 4).map((c) => (
-                    <button key={c.id} className="home-link" onClick={() => navigate({ kind: "inbox" })}>
-                      <Inbox strokeWidth={1.75} />
-                      <span className="truncate">{c.text.split("\n")[0]}</span>
-                      <span className="faint">{formatRelativeTime(c.createdAt)}</span>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <div className="home-empty">Inbox zero. Press <Kbd keys="q" /> anywhere to capture.</div>
-              )}
-            </section>
-
-            <section className="home-section">
-              {data.pinned.length > 0 && (
-                <>
-                  <SectionHead title="Pinned" />
-                  <div className="home-list">
-                    {data.pinned.map((p) => (
-                      <button key={p.id} className="home-link" onClick={() => navigate({ kind: "page", id: p.id })}>
-                        <Pin strokeWidth={1.75} />
-                        <span className="truncate">{pageTitle(p.title)}</span>
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-              <SectionHead title="Recently edited" onMore={() => navigate({ kind: "pages" })} />
-              {data.recent.length ? (
-                <div className="home-list">
-                  {data.recent.map((p) => (
-                    <button key={p.id} className="home-link" onClick={() => navigate({ kind: "page", id: p.id })}>
-                      <FileText strokeWidth={1.75} />
-                      <span className="truncate">{pageTitle(p.title)}</span>
-                      <span className="faint">{formatRelativeTime(p.updatedAt)}</span>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <div className="home-empty">No pages yet.</div>
-              )}
-            </section>
+                  {def.render()}
+                </section>
+              );
+            })}
+            {editing && missing.length > 0 && (
+              <DropdownMenu
+                trigger={<button className="widget widget-add" data-span={1}><Plus size={16} /> Add widget</button>}
+                items={missing.map((d) => ({ label: d.title, onSelect: () => save([...layout.widgets, { id: d.type, type: d.type, span: 1 }]) }))}
+              />
+            )}
           </div>
         </div>
       </PaneBody>
+    </>
+  );
+}
+
+function useHeroCounts() {
+  const tables = useData((s) => s.tables);
+  const v = useData((s) => s.versions);
+  return useMemo(() => {
+    const t = today();
+    let open = 0;
+    for (const x of tables.tasks.values()) if (!x.deletedAt && isTaskOpen(x) && !x.someday && ((x.dueDate && x.dueDate <= t) || (x.startDate && x.startDate <= t))) open++;
+    let inbox = 0;
+    for (const c of tables.captures.values()) if (!c.deletedAt && !c.processedAt) inbox++;
+    const events = occurrences(tables.events.values(), t, t).length;
+    return { open, inbox, events };
+  }, [tables, v.tasks, v.captures, v.events]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+function Head({ title, count, onMore, moreLabel = "View all" }: { title: string; count?: number; onMore?: () => void; moreLabel?: string }) {
+  return (
+    <div className="home-section-head">
+      <h2>{title}</h2>
+      {count !== undefined && <span className="faint tabular">{count}</span>}
+      {onMore && (
+        <button className="home-more" onClick={onMore}>
+          {moreLabel} <ArrowRight size={12} strokeWidth={2} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Widgets
+
+function TodayWidget() {
+  const tasks = useData((s) => s.tables.tasks);
+  const tv = useData((s) => s.versions.tasks);
+  const selection = useUi((s) => (s.selection?.kind === "task" ? s.selection.id : null));
+  const [keep, setKeep] = useState<Set<Id>>(() => new Set());
+  const list = useMemo(() => {
+    const t = today();
+    return [...tasks.values()]
+      .filter((x) => !x.deletedAt && (isTaskOpen(x) || keep.has(x.id)) && !x.someday && ((x.dueDate && x.dueDate <= t) || (x.startDate && x.startDate <= t)))
+      .sort((a, b) => (a.priority || 9) - (b.priority || 9) || a.sortKey - b.sortKey);
+  }, [tasks, tv, keep]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onToggle = useCallback((id: Id) => (setKeep((k) => new Set(k).add(id)), toggleTaskDone(id)), []);
+  const onSelect = useCallback((id: Id) => setSelection({ kind: "task", id }), []);
+  const open = list.filter(isTaskOpen).length;
+  return (
+    <>
+      <Head title="Today" count={open} onMore={() => navigate({ kind: "tasks", view: "today" })} />
+      {list.length ? (
+        <div role="listbox" aria-label="Today's tasks" className="home-list">
+          {list.slice(0, 8).map((t) => (
+            <TaskRow key={t.id} id={t.id} selected={selection === t.id} editing={false} onSelect={onSelect} onToggle={onToggle} onEdit={() => {}} />
+          ))}
+          {list.length > 8 && <button className="home-overflow" onClick={() => navigate({ kind: "tasks", view: "today" })}>{list.length - 8} more</button>}
+        </div>
+      ) : (
+        <div className="home-empty"><Sun size={14} strokeWidth={1.75} /> A clear day. Schedule tasks with <Kbd keys="t" /> from any task list.</div>
+      )}
+    </>
+  );
+}
+
+function AgendaWidget() {
+  const events = useData((s) => s.tables.events);
+  const ev = useData((s) => s.versions.events);
+  const t = today();
+  const list = useMemo(() => occurrences(events.values(), t, t), [events, ev, t]); // eslint-disable-line react-hooks/exhaustive-deps
+  const now = Date.now();
+  return (
+    <>
+      <Head title="Agenda" count={list.length} onMore={() => navigate({ kind: "calendar", view: "day" })} moreLabel="Calendar" />
+      {list.length ? (
+        <div className="home-list">
+          {list.map((o) => (
+            <button key={o.key} className="home-link agenda-row" data-past={o.end < now || undefined} onClick={() => navigate({ kind: "calendar", view: "day" })}>
+              <span className="agenda-time tabular">{o.ev.allDay ? "All day" : formatTime(o.start)}</span>
+              <span className="agenda-bar" style={o.ev.color ? { background: o.ev.color } : undefined} />
+              <span className="truncate">{o.ev.title}</span>
+              {o.start <= now && o.end > now && <span className="chip" data-tone="accent">Now</span>}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="home-empty">No events today.</div>
+      )}
+    </>
+  );
+}
+
+function InboxWidget() {
+  const captures = useData((s) => s.tables.captures);
+  const cv = useData((s) => s.versions.captures);
+  const list = useMemo(() => [...captures.values()].filter((c) => !c.deletedAt && !c.processedAt).sort((a, b) => b.createdAt - a.createdAt), [captures, cv]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <>
+      <Head title="Inbox" count={list.length} onMore={() => navigate({ kind: "inbox" })} moreLabel="Process" />
+      {list.length ? (
+        <div className="home-list">
+          {list.slice(0, 4).map((c) => (
+            <button key={c.id} className="home-link" onClick={() => navigate({ kind: "inbox" })}>
+              <Inbox strokeWidth={1.75} />
+              <span className="truncate">{c.text.split("\n")[0]}</span>
+              <span className="faint">{formatRelativeTime(c.createdAt)}</span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="home-empty">Inbox zero. Press <Kbd keys="q" /> anywhere to capture.</div>
+      )}
+    </>
+  );
+}
+
+function DailyWidget() {
+  const pv = useData((s) => s.versions.pages);
+  const t = today();
+  const note = useMemo(() => dailyNoteFor(t), [t, pv]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lines = (note?.content ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 4);
+  return (
+    <>
+      <Head title="Today's note" onMore={() => navigate({ kind: "daily" })} moreLabel="Open" />
+      {note ? (
+        <button className="daily-preview" onClick={() => navigate({ kind: "daily" })}>
+          {lines.length ? lines.map((l, i) => <span key={i} className="truncate">{l}</span>) : <span className="faint">Empty — click to write.</span>}
+        </button>
+      ) : (
+        <button className="home-link" onClick={() => (getOrCreateDailyNote(t), navigate({ kind: "daily" }))}>
+          <NotebookPen strokeWidth={1.75} /> <span>Start today's note</span>
+        </button>
+      )}
+    </>
+  );
+}
+
+function DeadlinesWidget() {
+  const tables = useData((s) => s.tables);
+  const v = useData((s) => s.versions);
+  const t = today();
+  const list = useMemo(() => {
+    const end = addDays(t, 14);
+    const out: Array<{ key: string; date: string; label: string; kind: "task" | "milestone" | "project"; id: string; color?: string }> = [];
+    for (const x of tables.tasks.values()) if (!x.deletedAt && isTaskOpen(x) && x.dueDate && x.dueDate > t && x.dueDate <= end && !x.parentId) out.push({ key: x.id, date: x.dueDate, label: x.title, kind: "task", id: x.id });
+    for (const m of tables.milestones.values()) {
+      const p = tables.projects.get(m.projectId);
+      if (!m.deletedAt && !m.completedAt && m.targetDate && m.targetDate <= end && p && !p.deletedAt) out.push({ key: m.id, date: m.targetDate, label: `${m.name} · ${p.name}`, kind: "milestone", id: p.id, color: p.color });
+    }
+    for (const p of tables.projects.values()) if (!p.deletedAt && p.status === "active" && p.targetDate && p.targetDate <= end) out.push({ key: p.id, date: p.targetDate, label: `${p.name} target`, kind: "project", id: p.id, color: p.color });
+    return out.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 10);
+  }, [tables, v.tasks, v.milestones, v.projects, t]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <>
+      <Head title="Upcoming deadlines" count={list.length} onMore={() => navigate({ kind: "tasks", view: "upcoming" })} />
+      {list.length ? (
+        <div className="home-list">
+          {list.map((d) => (
+            <button
+              key={d.key}
+              className="home-link"
+              onClick={() => (d.kind === "task" ? (setSelection({ kind: "task", id: d.id }), useUi.setState({ inspectorOpen: true })) : navigate({ kind: "project", id: d.id }))}
+            >
+              {d.kind === "task" ? <span className="check" style={{ ["--size" as string]: "13px" }} /> : <Diamond size={13} strokeWidth={2} style={{ color: d.color }} />}
+              <span className="truncate">{d.label}</span>
+              <span className="chip tabular" data-tone={d.date < t ? "danger" : undefined}>{formatDueDate(d.date, t)}</span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="home-empty">Nothing due in the next two weeks.</div>
+      )}
+    </>
+  );
+}
+
+function ProjectsWidget() {
+  const projects = useData((s) => s.tables.projects);
+  const pv = useData((s) => s.versions.projects);
+  const tv = useData((s) => s.versions.tasks);
+  const list = useMemo(() => [...projects.values()].filter((p) => !p.deletedAt && p.status === "active").sort((a, b) => a.sortKey - b.sortKey), [projects, pv]); // eslint-disable-line react-hooks/exhaustive-deps
+  void tv;
+  return (
+    <>
+      <Head title="Active projects" count={list.length} onMore={() => navigate({ kind: "projects" })} />
+      {list.length ? (
+        <div className="home-list">
+          {list.slice(0, 6).map((p) => {
+            const prog = projectProgress(p.id);
+            return (
+              <button key={p.id} className="home-link" onClick={() => navigate({ kind: "project", id: p.id })}>
+                <ProjectRing projectId={p.id} color={p.color} />
+                <span className="truncate">{p.name}</span>
+                <span className="home-project-prog">
+                  <ProgressBar ratio={prog.ratio} color={p.color} />
+                  <span className="faint tabular">{Math.round(prog.ratio * 100)}%</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="home-empty">No active projects. <button className="home-more" style={{ marginLeft: 0 }} onClick={() => navigate({ kind: "projects" })}>Create one</button></div>
+      )}
+    </>
+  );
+}
+
+function TimeWidget() {
+  const entries = useData((s) => s.tables.timeEntries);
+  const ev = useData((s) => s.versions.timeEntries);
+  const running = useData(() => runningEntry());
+  const now = useNow(!!running);
+  const data = useMemo(() => {
+    const t0 = atTime(today(), 0);
+    const w0 = atTime(startOfWeek(today()), 0);
+    const day = trackedMs((e) => (e.end ?? now) > t0, now);
+    const week = trackedMs((e) => (e.end ?? now) > w0, now);
+    const byProject = new Map<string, number>();
+    for (const e of entries.values()) {
+      if (e.deletedAt || (e.end ?? now) <= w0) continue;
+      const k = e.projectId ?? "";
+      byProject.set(k, (byProject.get(k) ?? 0) + (e.end ?? now) - Math.max(e.start, w0));
+    }
+    return { day, week, top: [...byProject.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4) };
+  }, [entries, ev, now]); // eslint-disable-line react-hooks/exhaustive-deps
+  const projects = useData((s) => s.tables.projects);
+  return (
+    <>
+      <Head title="Time tracked" />
+      <div className="time-stats">
+        <div><div className="stat-value tabular">{formatDuration(data.day)}</div><div className="stat-label">Today</div></div>
+        <div><div className="stat-value tabular">{formatDuration(data.week)}</div><div className="stat-label">This week</div></div>
+      </div>
+      {data.top.length > 0 && (
+        <div className="home-list" style={{ marginTop: 8 }}>
+          {data.top.map(([pid, ms]) => {
+            const p = pid ? projects.get(pid) : undefined;
+            return (
+              <div key={pid || "none"} className="home-link" style={{ cursor: "default" }}>
+                <span className="tag-dot" style={{ background: p?.color ?? "var(--fg-faint)" }} />
+                <span className="truncate">{p?.name ?? "No project"}</span>
+                <span className="faint tabular">{formatDuration(ms)}</span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {!data.week && <div className="home-empty"><Timer size={14} /> Start a timer from any task's menu or details.</div>}
+    </>
+  );
+}
+
+function WeekWidget() {
+  const tables = useData((s) => s.tables);
+  const v = useData((s) => s.versions);
+  const t = today();
+  const days = useMemo(() => {
+    const start = startOfWeek(t);
+    const out = Array.from({ length: 7 }, (_, i) => ({ date: addDays(start, i), due: 0, done: 0, events: 0 }));
+    const idx = new Map(out.map((d, i) => [d.date, i]));
+    for (const x of tables.tasks.values()) {
+      if (x.deletedAt) continue;
+      if (x.dueDate && idx.has(x.dueDate)) out[idx.get(x.dueDate)!]!.due++;
+      if (x.completedAt && x.status === "done") {
+        const d = new Date(x.completedAt);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        if (idx.has(key)) out[idx.get(key)!]!.done++;
+      }
+    }
+    for (const o of occurrences(tables.events.values(), out[0]!.date, out[6]!.date)) if (idx.has(o.date)) out[idx.get(o.date)!]!.events++;
+    return out;
+  }, [tables, v.tasks, v.events, t]); // eslint-disable-line react-hooks/exhaustive-deps
+  const max = Math.max(1, ...days.map((d) => d.done));
+  return (
+    <>
+      <Head title="This week" onMore={() => navigate({ kind: "calendar", view: "week" })} moreLabel="Calendar" />
+      <div className="week-strip">
+        {days.map((d) => (
+          <button key={d.date} className="week-day" data-today={d.date === t || undefined} onClick={() => navigate({ kind: "calendar", view: "day", date: d.date })}>
+            <span className="faint">{parseLocalDate(d.date).toLocaleDateString(undefined, { weekday: "short" })}</span>
+            <span className="week-bar"><span style={{ height: `${(d.done / max) * 100}%` }} /></span>
+            <span className="tabular week-done">{d.done}</span>
+            <span className="faint tabular week-meta">{d.due} due · {d.events} ev</span>
+          </button>
+        ))}
+      </div>
+      <div className="faint" style={{ fontSize: "var(--text-xs)", marginTop: 6 }}>Bars show tasks completed each day.</div>
+    </>
+  );
+}
+
+function PinnedWidget() {
+  const pages = useData((s) => s.tables.pages);
+  const pv = useData((s) => s.versions.pages);
+  const list = useMemo(() => [...pages.values()].filter((p) => !p.deletedAt && p.pinned).sort((a, b) => a.sortKey - b.sortKey), [pages, pv]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <>
+      <Head title="Pinned" />
+      {list.length ? (
+        <div className="home-list">
+          {list.map((p) => (
+            <button key={p.id} className="home-link" onClick={() => navigate({ kind: "page", id: p.id })}>
+              <Pin strokeWidth={1.75} />
+              <span className="truncate">{pageTitle(p.title)}</span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="home-empty">Pin pages from their menu to keep them here.</div>
+      )}
+    </>
+  );
+}
+
+function RecentWidget() {
+  const pages = useData((s) => s.tables.pages);
+  const pv = useData((s) => s.versions.pages);
+  const list = useMemo(() => [...pages.values()].filter((p) => !p.deletedAt && !p.isTemplate).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 6), [pages, pv]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <>
+      <Head title="Recently edited" onMore={() => navigate({ kind: "pages" })} />
+      {list.length ? (
+        <div className="home-list">
+          {list.map((p) => (
+            <button key={p.id} className="home-link" onClick={() => navigate({ kind: "page", id: p.id })}>
+              <FileText strokeWidth={1.75} />
+              <span className="truncate">{pageTitle(p.title)}</span>
+              <span className="faint">{formatRelativeTime(p.updatedAt)}</span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="home-empty">No pages yet.</div>
+      )}
     </>
   );
 }

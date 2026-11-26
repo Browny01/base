@@ -49,7 +49,8 @@ test("50k tasks / 10k pages stay responsive", async ({ page }) => {
   const reload = await measure(
     "reload + load workspace (IndexedDB)",
     () => page.reload().then(() => undefined),
-    async () => { await expect(page.locator(".task-row").first()).toBeVisible(); },
+    // Ready = the full 40k-task list is on screen (not just a first row from a stale cache).
+    async () => { await expect(page.locator(".view-count")).toHaveText(/\d{2},\d{3} tasks/, { timeout: 10_000 }); },
   );
   const rows = await page.locator(".task-row").count();
   console.log(`[perf] generate 60k records: ${generateMs} ms; rendered rows in DOM: ${rows}`);

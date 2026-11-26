@@ -1,4 +1,5 @@
 mod db;
+mod net;
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use db::{safe_id, Db};
@@ -86,6 +87,54 @@ fn db_get_attachment(state: State<DbState>, id: String) -> Result<Option<Value>,
 }
 
 #[tauri::command]
+fn db_put_page_version(state: State<DbState>, version: Value) -> Result<(), String> {
+    with_db(&state, |db| db.put_page_version(&version))
+}
+
+#[tauri::command]
+fn db_list_page_versions(state: State<DbState>, page_id: String, limit: i64) -> Result<Vec<Value>, String> {
+    with_db(&state, |db| db.list_page_versions(&page_id, limit))
+}
+
+#[tauri::command]
+fn db_read_cache(state: State<DbState>, workspace_id: String) -> Result<Option<String>, String> {
+    with_db(&state, |db| db.read_cache(&workspace_id))
+}
+
+#[tauri::command]
+fn db_write_cache(state: State<DbState>, workspace_id: String, json: String) -> Result<(), String> {
+    with_db(&state, |db| db.write_cache(&workspace_id, &json))
+}
+
+#[tauri::command]
+async fn net_fetch_text(url: String) -> Result<Value, String> {
+    net::fetch_text(&url).await
+}
+
+#[tauri::command]
+async fn net_fetch_image(url: String) -> Result<Value, String> {
+    let (mime, bytes) = net::fetch_image(&url).await?;
+    Ok(serde_json::json!({ "mime": mime, "dataBase64": B64.encode(bytes) }))
+}
+
+#[tauri::command]
+fn os_notify(app: AppHandle, title: String, body: String) -> Result<(), String> {
+    use tauri_plugin_notification::NotificationExt;
+    app.notification().builder().title(title).body(body).show().map_err(|e| e.to_string())
+}
+
+/// The capture window saved something: hide it and tell the main window to reload captures.
+#[tauri::command]
+fn capture_done(app: AppHandle, saved: bool) {
+    if let Some(w) = app.get_webview_window("capture") {
+        let _ = w.hide();
+    }
+    if saved {
+        let _ = app.emit_to("main", "base://captured", ());
+    }
+}
+
+#[tauri::command]
 fn db_put_activity(state: State<DbState>, rows: Vec<Value>) -> Result<(), String> {
     with_db(&state, |db| db.put_activity(&rows))
 }
@@ -135,13 +184,34 @@ fn take_pending_capture() -> bool {
     PENDING_CAPTURE.swap(false, Ordering::SeqCst)
 }
 
+/// Shows the small always-on-top capture window, creating it on first use.
 fn request_capture(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
+    if let Some(w) = app.get_webview_window("capture") {
         let _ = w.show();
-        let _ = w.unminimize();
+        let _ = w.center();
         let _ = w.set_focus();
+        let _ = w.emit("base://capture-shown", ());
+        return;
     }
-    let _ = app.emit(CAPTURE_EVENT, ());
+    let built = tauri::WebviewWindowBuilder::new(app, "capture", tauri::WebviewUrl::App("index.html?capture=1".into()))
+        .title("Quick capture")
+        .inner_size(580.0, 200.0)
+        .resizable(false)
+        .decorations(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .center()
+        .focused(true)
+        .build();
+    if let Err(e) = built {
+        // Fall back to the in-app capture dialog.
+        eprintln!("[base] capture window failed: {e}");
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.show();
+            let _ = w.set_focus();
+        }
+        let _ = app.emit_to("main", CAPTURE_EVENT, ());
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -160,7 +230,11 @@ pub fn run() {
                 let _ = w.set_focus();
             }
         }))
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
+            if PENDING_CAPTURE.swap(false, Ordering::SeqCst) {
+                request_capture(app.handle());
+            }
             #[cfg(desktop)]
             {
                 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
@@ -198,7 +272,15 @@ pub fn run() {
             backup_list,
             backup_read,
             backup_delete,
-            take_pending_capture
+            take_pending_capture,
+            db_put_page_version,
+            db_list_page_versions,
+            net_fetch_text,
+            net_fetch_image,
+            os_notify,
+            capture_done,
+            db_read_cache,
+            db_write_cache
         ])
         .run(tauri::generate_context!())
         .expect("error while running Base");

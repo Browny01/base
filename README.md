@@ -6,7 +6,7 @@ A local-first personal and business operating system: tasks, pages, inbox and �
 
 Runs as a desktop app (Tauri 2 + SQLite) or in the browser (IndexedDB). No account, no network requests.
 
-**Status:** Phase 2 (documents and knowledge) complete. See [docs/PROGRESS.md](docs/PROGRESS.md).
+**Status:** Phases 2.5 (knowledge extras) and 3 (projects, calendar, time) complete. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Run it
 
@@ -29,11 +29,14 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 ```
 bind = SUPER SHIFT, SPACE, exec, base --capture
+windowrulev2 = float, class:^(base)$, title:^(Quick capture)$
+windowrulev2 = size 580 200, class:^(base)$, title:^(Quick capture)$
+windowrulev2 = center, class:^(base)$, title:^(Quick capture)$
 ```
 
 ## Keyboard
 
-`⌘K` palette · `⌘P` go to · `Q` capture · `C` new · `G` then `H/I/T/U/P` navigate · `⌘\` sidebar · `⌘.` inspector · `⌘⇧\` split · `?` all shortcuts. (Ctrl instead of ⌘ on Linux/Windows.)
+`⌘K` palette · `⌘P` go to · `Q` capture · `C` new · `G` then `H/I/T/U/P/D/C/O/G` navigate (home, inbox, today, upcoming, pages, daily note, calendar, projects, graph) · `⌘\` sidebar · `⌘.` inspector · `⌘⇧\` split · `?` all shortcuts. (Ctrl instead of ⌘ on Linux/Windows.)
 
 ## Docs
 

@@ -2,9 +2,12 @@ import { Extension, type Editor, type Range } from "@tiptap/core";
 import Suggestion from "@tiptap/suggestion";
 import { PluginKey } from "@tiptap/pm/state";
 import {
-  ChevronRight, Code2, Heading1, Heading2, Heading3, ImageIcon, Info, Link2, List, ListChecks, ListOrdered, Minus,
-  Pilcrow, Quote, Table,
+  Bookmark as BookmarkIcon, ChevronRight, Code2, Columns2, Columns3, FileStack, Heading1, Heading2, Heading3, ImageIcon, Info, Link2, List,
+  ListChecks, ListOrdered, Minus, Pilcrow, Quote, RefreshCcw, Sigma, SquareFunction, Table, SquarePlay as YoutubeIcon,
 } from "lucide-react";
+import { createSyncedBlock, useData } from "@/data/store";
+import { BUILTIN_TEMPLATES, templateBlocks } from "@/domain/templates";
+import { editMath } from "./MathDialog";
 import type { LucideIcon } from "lucide-react";
 import { fuzzyFilter } from "@/domain/fuzzy";
 import { suggestionKeyDown, useSuggestion, type SuggestionItem } from "./suggestionStore";
@@ -16,7 +19,7 @@ interface BlockCommand {
   keywords: string;
   icon: LucideIcon;
   hint?: string;
-  group: "Basic" | "Lists" | "Advanced" | "Insert";
+  group: "Basic" | "Lists" | "Advanced" | "Insert" | "Embeds" | "Templates" | "Synced";
   run: (editor: Editor, range: Range) => void;
 }
 
@@ -40,8 +43,54 @@ export const BLOCK_COMMANDS: BlockCommand[] = [
     chain(e, r).run();
     void pickImage((src, alt) => e.chain().focus().setImage({ src, alt }).run());
   } },
+  { id: "columns2", label: "2 columns", keywords: "layout side by side", icon: Columns2, group: "Advanced", run: (e, r) => {
+    chain(e, r).insertColumns(2).run();
+    // columns › column › paragraph: put the caret in the first column.
+    e.commands.setTextSelection(r.from + 3);
+  } },
+  { id: "columns3", label: "3 columns", keywords: "layout side by side", icon: Columns3, group: "Advanced", run: (e, r) => {
+    chain(e, r).insertColumns(3).run();
+    // columns › column › paragraph: put the caret in the first column.
+    e.commands.setTextSelection(r.from + 3);
+  } },
+  { id: "math", label: "Equation", keywords: "math latex formula katex block", icon: Sigma, group: "Advanced", run: (e, r) => {
+    chain(e, r).run();
+    editMath("", true, (latex) => e.chain().focus().insertBlockMath({ latex }).run());
+  } },
+  { id: "inline-math", label: "Inline formula", keywords: "math latex inline", icon: SquareFunction, group: "Advanced", run: (e, r) => {
+    chain(e, r).run();
+    editMath("", false, (latex) => e.chain().focus().insertInlineMath({ latex }).run());
+  } },
+  { id: "bookmark", label: "Bookmark", keywords: "link preview url web card", icon: BookmarkIcon, group: "Embeds", run: (e, r) => chain(e, r).insertContent({ type: "bookmark", attrs: { url: "" } }).run() },
+  { id: "video", label: "YouTube video", keywords: "embed youtube video", icon: YoutubeIcon, group: "Embeds", run: (e, r) => chain(e, r).insertContent({ type: "bookmark", attrs: { url: "" } }).run() },
+  { id: "synced", label: "Synced block", keywords: "sync reuse transclude mirror", icon: RefreshCcw, group: "Synced", run: (e, r) => {
+    const b = createSyncedBlock({ type: "doc", content: [{ type: "paragraph" }] });
+    chain(e, r).insertContent({ type: "syncedBlock", attrs: { blockId: b.id } }).run();
+  } },
   { id: "link", label: "Link to page", keywords: "wiki page mention reference", icon: Link2, hint: "[[", group: "Insert", run: (e, r) => chain(e, r).insertContent("[[").run() },
 ];
+
+/** Templates (built-in and user) and existing synced blocks, computed when the menu opens. */
+function dynamicCommands(): BlockCommand[] {
+  const { tables } = useData.getState();
+  const insertBlocks = (blocks: unknown[]) => (e: Editor, r: Range) => chain(e, r).insertContent(blocks as never).run();
+  const out: BlockCommand[] = BUILTIN_TEMPLATES.map((t) => ({
+    id: `tpl:${t.id}`, label: t.name, keywords: `template ${t.description}`, icon: FileStack, group: "Templates" as const,
+    run: (e: Editor, r: Range) => insertBlocks(templateBlocks(t.doc()))(e, r),
+  }));
+  for (const p of tables.pages.values()) {
+    if (!p.isTemplate || p.deletedAt) continue;
+    out.push({ id: `tpl:${p.id}`, label: p.title || "Untitled template", keywords: "template", icon: FileStack, group: "Templates", run: (e, r) => insertBlocks(templateBlocks(p.doc))(e, r) });
+  }
+  const synced = [...tables.syncedBlocks.values()].filter((b) => !b.deletedAt && b.content.trim()).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 6);
+  for (const b of synced) {
+    out.push({
+      id: `sync:${b.id}`, label: `Synced: ${b.content.slice(0, 40).replace(/\s+/g, " ")}`, keywords: "synced block existing", icon: RefreshCcw, group: "Synced",
+      run: (e, r) => chain(e, r).insertContent({ type: "syncedBlock", attrs: { blockId: b.id } }).run(),
+    });
+  }
+  return out;
+}
 
 export const SlashCommand = Extension.create({
   name: "slashCommand",
@@ -53,6 +102,8 @@ export const SlashCommand = Extension.create({
         char: "/",
         pluginKey: new PluginKey("slash"),
         startOfLine: false,
+        // "/heading 1" style queries; the menu closes itself when nothing matches.
+        allowSpaces: true,
         // Don't open inside code blocks.
         allow: ({ state, range }) => state.doc.resolve(range.from).parent.type.name !== "codeBlock",
         command: () => {},
@@ -60,7 +111,8 @@ export const SlashCommand = Extension.create({
           let range: Range = { from: 0, to: 0 };
           const update = (p: { query: string; range: Range; clientRect?: (() => DOMRect | null) | null }) => {
             range = p.range;
-            const list = p.query ? fuzzyFilter(BLOCK_COMMANDS, p.query, (c) => `${c.label} ${c.keywords}`, 20).map((x) => x.item) : BLOCK_COMMANDS;
+            const all = [...BLOCK_COMMANDS, ...dynamicCommands()];
+            const list = p.query ? fuzzyFilter(all, p.query, (c) => `${c.label} ${c.keywords}`, 24).map((x) => x.item) : all;
             const items: SuggestionItem[] = list.map((c) => ({
               id: c.id,
               label: c.label,
@@ -72,7 +124,8 @@ export const SlashCommand = Extension.create({
                 c.run(editor, range);
               },
             }));
-            useSuggestion.setState({ open: items.length > 0, kind: "slash", items, query: p.query, rect: p.clientRect?.() ?? null, index: 0 });
+            const tooLong = p.query.split(" ").length > 3;
+            useSuggestion.setState({ open: items.length > 0 && !tooLong, kind: "slash", items, query: p.query, rect: p.clientRect?.() ?? null, index: 0 });
           };
           return {
             onStart: update,

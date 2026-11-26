@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
-import { Moon } from "lucide-react";
+import { Bell, ListTree, Moon, Repeat } from "lucide-react";
 import { ContextMenu, PriorityIcon, TaskCheck } from "@/design/ui";
-import { useData, patchRecord } from "@/data/store";
+import { useData, patchRecord, subtaskStats } from "@/data/store";
 import { formatDueDate, today } from "@/domain/dates";
 import type { Id } from "@/domain/types";
 import { taskMenu } from "./taskActions";
@@ -15,10 +15,12 @@ interface Props {
   onEdit: (id: Id | null) => void;
   style?: React.CSSProperties;
   index?: number;
+  /** Inside a project's own list the project chip is redundant. */
+  hideProject?: boolean;
 }
 
 /** One task row. Subscribes to its own record only, so edits re-render one row. */
-export const TaskRow = memo(function TaskRow({ id, selected, editing, onSelect, onToggle, onEdit, style, index }: Props) {
+export const TaskRow = memo(function TaskRow({ id, selected, editing, onSelect, onToggle, onEdit, style, index, hideProject }: Props) {
   const task = useData((s) => s.tables.tasks.get(id));
   if (!task) return null;
   const done = task.status === "done" || task.status === "cancelled";
@@ -30,6 +32,7 @@ export const TaskRow = memo(function TaskRow({ id, selected, editing, onSelect, 
         role="option"
         aria-selected={selected}
         data-index={index}
+        data-task-id={id}
         className="task-row"
         data-done={done}
         style={style}
@@ -51,6 +54,7 @@ export const TaskRow = memo(function TaskRow({ id, selected, editing, onSelect, 
           <span className="task-title truncate">{task.title}</span>
         )}
         <span className="task-meta">
+          <TaskRowExtras id={id} projectId={hideProject ? null : (task.projectId ?? null)} recurring={!!task.recurrence} reminder={!!task.remindAt && task.remindAt > Date.now()} />
           {task.status === "in_progress" && <span className="chip" data-tone="accent">In progress</span>}
           {task.status === "waiting" && <span className="chip">Waiting</span>}
           {task.someday && !done && (
@@ -95,5 +99,22 @@ function TitleEditor({ initial, onDone }: { initial: string; onDone: (v: string 
       }}
       onBlur={() => finish(v)}
     />
+  );
+}
+
+/** Project dot, repeat/reminder icons and subtask progress. Subscribes narrowly. */
+function TaskRowExtras({ id, projectId, recurring, reminder }: { id: Id; projectId: Id | null; recurring: boolean; reminder: boolean }) {
+  const project = useData((s) => (projectId ? s.tables.projects.get(projectId) : undefined));
+  const stats = useData(() => subtaskStats().get(id));
+  const sub = stats ? `${stats.done}/${stats.total}` : "";
+  return (
+    <>
+      {recurring && <Repeat size={12} className="faint" aria-label="Repeats" />}
+      {reminder && <Bell size={12} className="faint" aria-label="Reminder set" />}
+      {sub && <span className="chip tabular"><ListTree strokeWidth={1.75} /> {sub}</span>}
+      {project && !project.deletedAt && (
+        <span className="chip task-project"><span className="tag-dot" style={{ background: project.color }} />{project.name}</span>
+      )}
+    </>
   );
 }

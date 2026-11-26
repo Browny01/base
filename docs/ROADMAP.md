@@ -16,13 +16,15 @@ Done: block editor (TipTap) with headings, lists, checklists, toggles, callouts,
 
 Moved to Phase 2.5 (knowledge extras): daily notes, page aliases, local and global graph views, orphaned-notes view, synced blocks, columns, maths, document templates, version history, lazy workspace hydration (PERFORMANCE.md §1), a dedicated lightweight capture window.
 
-## Phase 2.5 — Knowledge extras
+## Phase 2.5 — Knowledge extras ✓
 
-Daily notes · aliases · graph views · orphans · templates · version history (snapshots per page) · synced blocks · columns · maths (KaTeX) · lazy hydration · capture window.
+Daily notes · aliases · global and local graph · orphans view · templates (built-in + your own) · version history · synced blocks · columns · maths (KaTeX) · YouTube embeds (click-to-load) · bookmarks with fetched title/description/thumbnail (editable) · paste-a-URL to embed · fast startup from a workspace snapshot · desktop capture window.
 
-## Phase 3 — Productivity
+## Phase 3 — Productivity ✓
 
-Projects (milestones, progress roll-up from tasks), subtasks, recurring tasks, reminders, calendar (day/week/month), time blocking via drag, time tracking, customisable Home widgets and presets.
+Projects (status, priority, dates, brief, milestones, progress roll-up, tasks by milestone, documents, timeline) · subtasks · recurring tasks · reminders · calendar (day/week/month, drag to create/move/resize, recurring events, all-day) · time blocking by dragging tasks onto the calendar · time tracking (timer, totals per task/project) · customisable Home (10 widgets, 4 presets, per-workspace layout).
+
+Deferred from Phase 3: areas (Account → Workspace → Area hierarchy), editing a single occurrence of a recurring event, external calendars (Google/ICS/CalDAV → Phase 7), reminders while Base is closed, drag-to-reorder widgets (move up/down for now).
 
 ## Phase 4 — Personal OS
 

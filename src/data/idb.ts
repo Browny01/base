@@ -1,8 +1,8 @@
-import type { Activity, BackupMeta, Id, TableMap, TableName, Workspace } from "@/domain/types";
+import type { Activity, BackupMeta, Id, PageVersion, TableMap, TableName, Workspace } from "@/domain/types";
 import type { StorageAdapter } from "./adapter";
 
 const DB_NAME = "base";
-const DB_VERSION = 2;
+const DB_VERSION = 4;
 
 const entityStore = (db: IDBDatabase, name: string) => {
   const store = db.createObjectStore(name, { keyPath: "id" });
@@ -22,6 +22,13 @@ const MIGRATIONS: Record<number, (db: IDBDatabase) => void> = {
     db.createObjectStore("activity", { keyPath: "id" }).createIndex("entityId", "entityId", { unique: false });
     db.createObjectStore("backups", { keyPath: "id" });
     db.createObjectStore("backupData");
+  },
+  3: (db) => {
+    for (const t of ["projects", "milestones", "events", "timeEntries", "syncedBlocks"]) entityStore(db, t);
+    db.createObjectStore("pageVersions", { keyPath: "id" }).createIndex("pageId", "pageId", { unique: false });
+  },
+  4: (db) => {
+    db.createObjectStore("workspaceCache");
   },
 };
 
@@ -129,6 +136,29 @@ export class IndexedDbAdapter implements StorageAdapter {
   async listActivity(entityId: Id, limit: number) {
     const tx = this.conn.transaction("activity", "readonly");
     const rows = (await req(tx.objectStore("activity").index("entityId").getAll(IDBKeyRange.only(entityId)))) as Activity[];
+    return rows.sort((a, b) => b.at - a.at).slice(0, limit);
+  }
+
+  async readWorkspaceCache(id: Id) {
+    const tx = this.conn.transaction("workspaceCache", "readonly");
+    return ((await req(tx.objectStore("workspaceCache").get(id))) as string | undefined) ?? null;
+  }
+
+  async writeWorkspaceCache(id: Id, json: string) {
+    const tx = this.conn.transaction("workspaceCache", "readwrite");
+    tx.objectStore("workspaceCache").put(json, id);
+    await done(tx);
+  }
+
+  async putPageVersion(v: PageVersion) {
+    const tx = this.conn.transaction("pageVersions", "readwrite");
+    tx.objectStore("pageVersions").put(v);
+    await done(tx);
+  }
+
+  async listPageVersions(pageId: Id, limit: number) {
+    const tx = this.conn.transaction("pageVersions", "readonly");
+    const rows = (await req(tx.objectStore("pageVersions").index("pageId").getAll(IDBKeyRange.only(pageId)))) as PageVersion[];
     return rows.sort((a, b) => b.at - a.at).slice(0, limit);
   }
 

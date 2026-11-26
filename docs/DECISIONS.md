@@ -40,4 +40,16 @@ Short ADRs. Newest last. Change a decision by adding a new entry that supersedes
 
 **D-020 · Desktop capture = single-instance `base --capture` + best-effort global shortcut.** Wayland doesn't let apps grab global keys, so the reliable path is a window-manager binding that runs the CLI.
 
+**D-021 · Fast startup from a per-workspace snapshot.** IndexedDB deserialises 50k small records in ~1.65 s. Base now paints from one cached JSON snapshot (~270 ms), then reads the tables in the background and reconciles; records edited in between win. The snapshot is rewritten after a load and when the window is hidden, never during typing. Tables stay the source of truth.
+
+**D-022 · Link previews are fetched by the desktop shell, parsed in TypeScript.** One parser (pure, tested) for both builds; Rust only fetches with strict limits. Thumbnails/favicons are stored as attachments, so pages never load remote images. The browser build tries a direct fetch and falls back to editable fields.
+
+**D-023 · YouTube embeds are click-to-load.** A local thumbnail and title are shown; the `youtube-nocookie.com` iframe loads only on play. Desktop CSP allows only that frame origin.
+
+**D-024 · Projects own a brief page.** The brief is an ordinary page (`projectId` set), so it gets the editor, links, versions and search for free. Project pages are hidden from the sidebar tree and listed in the project's Documents tab.
+
+**D-025 · Recurring tasks materialise one instance at a time.** Completing creates the next task; history stays as completed tasks. Recurring *events* expand virtually in the visible range.
+
+**D-026 · Home layout is stored on the workspace record**, so each workspace has its own dashboard and it travels with backups.
+
 **D-013 · Example workspaces are not seeded.** First run creates one "Personal" workspace with a welcome page and three starter tasks. Business workspaces (Systemly, Bridge, …) are created by the user.

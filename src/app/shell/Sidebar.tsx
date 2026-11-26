@@ -1,8 +1,9 @@
 import { memo, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import {
   ChevronDown, ChevronRight, CircleHelp, Clock, Columns2, Copy, EyeOff, FilePlus, FileText, Pin, PinOff,
-  Plus, Search, Settings, SquarePen, Trash2, ArrowDown, ArrowUp, Hash,
+  Plus, Search, Settings, SquarePen, Trash2, ArrowDown, ArrowUp, Hash, Waypoints,
 } from "lucide-react";
+import { ProjectRing } from "@/modules/projects/ProjectRing";
 import { useData, switchWorkspace, createWorkspace, patchRecord, deletePageTree, restoreFromTrash, getRecord } from "@/data/store";
 import {
   useUi, navigate, openTab, toggleSection, moveSection, toggleModuleHidden, togglePageExpanded, currentRoute,
@@ -12,7 +13,7 @@ import { ContextMenu, DropdownMenu, IconButton, Dialog, Button, type MenuEntry }
 import { MODULES, PRIMARY_NAV, type ModuleDef } from "../modules";
 import { routeKey, type Route } from "../routes";
 import { newPage, openCapture, openPalette, openShortcuts } from "../actions";
-import { pageTitle, routeMeta } from "../routeMeta";
+import { pageTitle, routeMeta, storeTitleOf } from "../routeMeta";
 import { isTaskOpen, type Page } from "@/domain/types";
 import { today } from "@/domain/dates";
 import { toast } from "@/state/toasts";
@@ -197,7 +198,8 @@ function usePagesTree() {
     const pinned: Page[] = [];
     let total = 0;
     for (const p of pages.values()) {
-      if (p.deletedAt) continue;
+      // Daily notes, templates and project pages live in their own places.
+      if (p.deletedAt || p.dailyDate || p.isTemplate || p.projectId) continue;
       total++;
       if (p.pinned) pinned.push(p);
       const list = childrenOf.get(p.parentId) ?? childrenOf.set(p.parentId, []).get(p.parentId)!;
@@ -222,6 +224,11 @@ export function Sidebar() {
   const sectionOrder = useMemo(
     () => [...storedOrder, ...DEFAULT_SECTIONS.filter((x) => !storedOrder.includes(x))],
     [storedOrder],
+  );
+  const projectVersion = useData((s) => s.versions.projects);
+  const activeProjects = useMemo(
+    () => [...tables.projects.values()].filter((p) => !p.deletedAt && p.status === "active").sort((a, b) => a.sortKey - b.sortKey).slice(0, 12),
+    [tables, projectVersion], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const tagVersion = useData((s) => s.versions.tags);
   const tags = useMemo(
@@ -249,9 +256,29 @@ export function Sidebar() {
   }, [tables, captureVersion]);
 
   const pagesData = usePagesTree();
-  const pageTitles = (id: string) => tables.pages.get(id)?.title;
+  const pageTitles = storeTitleOf;
 
   const sections: Record<string, ReactNode> = {
+    projects: activeProjects.length ? (
+      <Section
+        key="projects"
+        id="projects"
+        title="Projects"
+        actions={<IconButton icon={Plus} label="New project" size="sm" onClick={openRoute({ kind: "projects" })} />}
+      >
+        {activeProjects.map((p) => (
+          <button
+            key={p.id}
+            className="nav-item"
+            aria-current={activeKey.startsWith(`project:${p.id}:`) ? "page" : undefined}
+            onClick={openRoute({ kind: "project", id: p.id })}
+          >
+            <ProjectRing projectId={p.id} color={p.color} />
+            <span className="truncate">{p.name}</span>
+          </button>
+        ))}
+      </Section>
+    ) : null,
     pinned: pagesData.pinned.length ? (
       <Section key="pinned" id="pinned" title="Pinned">
         {pagesData.pinned.map((p) => (
@@ -269,7 +296,12 @@ export function Sidebar() {
         key="pages"
         id="pages"
         title="Pages"
-        actions={<IconButton icon={Plus} label="New page" size="sm" shortcut="new-page" onClick={() => newPage()} />}
+        actions={
+          <>
+            <IconButton icon={Waypoints} label="Graph" size="sm" onClick={openRoute({ kind: "graph" })} />
+            <IconButton icon={Plus} label="New page" size="sm" shortcut="new-page" onClick={() => newPage()} />
+          </>
+        }
       >
         {pagesData.roots.slice(0, PAGE_LIMIT).map((p) => (
           <PageNode key={p.id} page={p} depth={0} childrenOf={pagesData.childrenOf} activeKey={activeKey} />
@@ -300,7 +332,7 @@ export function Sidebar() {
             route={m.route}
             icon={m.icon}
             label={m.label}
-            active={activeKey === routeKey(m.route)}
+            active={activeKey.split(":")[0] === routeKey(m.route).split(":")[0]}
             menu={[{ type: "separator" }, { label: "Hide from sidebar", icon: EyeOff, onSelect: () => toggleModuleHidden(m.id) }]}
           />
         ))}
@@ -359,7 +391,7 @@ export function Sidebar() {
               icon={m.icon}
               label={m.label}
               count={m.id === "inbox" ? inboxCount : m.id === "tasks" ? todayCount : undefined}
-              active={m.id === "tasks" ? activeKey.startsWith("tasks:") : activeKey === routeKey(m.route)}
+              active={activeKey.split(":")[0] === routeKey(m.route).split(":")[0]}
             />
           ))}
         </div>

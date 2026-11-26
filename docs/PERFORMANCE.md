@@ -45,9 +45,22 @@ Ordinary workspaces (hundreds to a few thousand records) load and navigate well 
 
 Index build cost on workspace load is paid in the worker, off the main thread.
 
+## Phase 3 additions (2026-11-26, same machine, 50k tasks + 10k pages)
+
+| Measurement | Before | After |
+|---|---|---|
+| Reload until the full 40k-task Anytime list is on screen | 2,360 ms | **297 ms** |
+| Main-thread long tasks during reload | — | one ~190 ms (snapshot parse + first render), two ~55 ms reconcile blips |
+| Background table read (off the critical path) | — | ~1.9 s |
+| Navigate to Anytime | 223 ms | 232 ms |
+| Palette open / title search | 109 / 96 ms | 92 / 97 ms |
+| Main JS chunk (gzip) | 38 KB | 46.6 KB (Home widgets, sidebar projects) — graph, calendar, projects, editor are lazy chunks |
+
+Remaining over-target item: entering Anytime with 40k open tasks (~230 ms, sort on view entry).
+
 ## Known limitations and plan
 
-1. **Whole-workspace load at startup.** Phase 1 loads every record of the active workspace into memory. At 60k records this costs ~2.3 s on IndexedDB. Plan (Phase 2): load hot sets first (open tasks, page titles), hydrate the rest in the background, and move IndexedDB reads to a worker. On desktop, query SQLite per view instead of loading everything.
+1. ~~Whole-workspace load at startup~~ — addressed by the snapshot (D-021). Original note: Phase 1 loads every record of the active workspace into memory. At 60k records this costs ~2.3 s on IndexedDB. Plan (Phase 2): load hot sets first (open tasks, page titles), hydrate the rest in the background, and move IndexedDB reads to a worker. On desktop, query SQLite per view instead of loading everything.
 2. **View derivation on the main thread.** Filtering/sorting 50k tasks happens in `useMemo` on view entry (~100–150 ms). Plan: maintain per-view sorted indexes incrementally on commit, or derive in a worker.
 3. **Palette entity search is a linear scan.** Fine at 60k titles today (≈5–10 ms of compute). Replace with FTS5 (desktop) / worker index (web) in Phase 2 for full-text content search.
 4. Desktop (Tauri/WebKitGTK) numbers not yet recorded.

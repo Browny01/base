@@ -4,6 +4,7 @@ import type { DocNode, Id } from "./types";
 const BLOCKS = new Set([
   "paragraph", "heading", "blockquote", "codeBlock", "listItem", "taskItem", "callout",
   "details", "detailsSummary", "detailsContent", "tableCell", "tableHeader", "tableRow", "horizontalRule",
+  "bookmark", "youtube", "blockMath", "column", "syncedBlock",
 ]);
 
 export const WIKI_LINK = "wikiLink";
@@ -22,6 +23,9 @@ export function docToText(doc: DocNode | null | undefined): string {
     else if (n.type === WIKI_LINK) out.push(String(n.attrs?.label ?? ""));
     else if (n.type === "hardBreak") out.push("\n");
     else if (n.type === "image") out.push(String(n.attrs?.alt ?? ""));
+    else if (n.type === "bookmark") out.push([n.attrs?.title, n.attrs?.description, n.attrs?.url].filter(Boolean).join(" "));
+    else if (n.type === "youtube") out.push(String(n.attrs?.title ?? ""));
+    else if (n.type === "inlineMath" || n.type === "blockMath") out.push(String(n.attrs?.latex ?? ""));
     if (n.type === "paragraph" && !n.content?.length) out.push("\n");
     if (n.content) for (const c of n.content) rec(c);
     if (BLOCKS.has(n.type) && out.length && !out[out.length - 1]!.endsWith("\n")) out.push("\n");
@@ -73,6 +77,9 @@ export function remapDocLinks(doc: DocNode | null, map: Map<Id, Id>): DocNode | 
     const next: DocNode = { ...n };
     if (n.type === WIKI_LINK && typeof n.attrs?.pageId === "string") {
       next.attrs = { ...n.attrs, pageId: map.get(n.attrs.pageId) ?? n.attrs.pageId };
+    }
+    if (n.type === "syncedBlock" && typeof n.attrs?.blockId === "string") {
+      next.attrs = { ...n.attrs, blockId: map.get(n.attrs.blockId) ?? n.attrs.blockId };
     }
     if (n.content) next.content = n.content.map(copy);
     return next;

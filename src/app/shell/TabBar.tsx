@@ -5,6 +5,7 @@ import {
   type Tab,
 } from "@/state/ui";
 import { useRouteMeta } from "../routeMeta";
+import { TimerBadge } from "./TimerBadge";
 
 function TabItem({ tab, selected, visible }: { tab: Tab; selected: boolean; visible: boolean }) {
   const route = currentRoute(tab);
@@ -70,6 +71,7 @@ export function TabBar() {
         ))}
         <IconButton icon={Plus} label="New tab" shortcut="new-tab" size="sm" onClick={() => openTab({ kind: "home" })} />
       </div>
+      <TimerBadge />
       <IconButton icon={Columns2} label="Split view" shortcut="split" size="sm" aria-pressed={!!panes.secondary} onClick={toggleSplit} />
     </div>
   );

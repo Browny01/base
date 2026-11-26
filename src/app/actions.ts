@@ -1,13 +1,14 @@
 import type { LucideIcon } from "lucide-react";
 import {
   ArrowLeft, ArrowRight, Columns2, Download, FilePlus, Focus, Inbox, Keyboard, Moon, PanelLeft, PanelRight,
-  Plus, Settings, Sun, SunMoon, Undo2, Redo2, X, Zap, Trash2, Archive,
+  Plus, Settings, Sun, SunMoon, Undo2, Redo2, X, Zap, Trash2, Archive, NotebookPen, Waypoints, CalendarDays, FolderKanban, FileStack, Timer,
 } from "lucide-react";
 import {
   focusedTab, currentRoute, goBack, goForward, navigate, openTab, setAppearance, toggleFocusMode,
   toggleInspector, toggleSidebar, toggleSplit, closeTab, useUi,
 } from "@/state/ui";
-import { createBackup, createPage, exportWorkspaceJson, redo, undo, useData } from "@/data/store";
+import { createBackup, createPage, createPageFromTemplate, exportWorkspaceJson, redo, stopTimer, undo, useData } from "@/data/store";
+import { BUILTIN_TEMPLATES } from "@/domain/templates";
 import { toast } from "@/state/toasts";
 import type { Route } from "./routes";
 
@@ -99,6 +100,27 @@ export function getCommands(): Command[] {
     { id: "theme-system", label: "Use system theme", group: "Appearance", icon: SunMoon, keywords: "appearance mode auto", run: () => setAppearance({ theme: "system" }) },
     { id: "undo", label: "Undo", group: "General", icon: Undo2, shortcut: "undo", run: runUndo },
     { id: "redo", label: "Redo", group: "General", icon: Redo2, shortcut: "redo", run: runRedo },
+    { id: "daily", label: "Open today's note", group: "Navigate", icon: NotebookPen, shortcut: "go-daily", keywords: "journal daily", run: () => navigate({ kind: "daily" }) },
+    { id: "graph", label: "Open graph", group: "Navigate", icon: Waypoints, shortcut: "go-graph", keywords: "links network map", run: () => navigate({ kind: "graph" }) },
+    { id: "calendar", label: "Open calendar", group: "Navigate", icon: CalendarDays, shortcut: "go-calendar", keywords: "schedule events week", run: () => navigate({ kind: "calendar" }) },
+    { id: "projects", label: "Open projects", group: "Navigate", icon: FolderKanban, shortcut: "go-projects", run: () => navigate({ kind: "projects" }) },
+    { id: "new-project", label: "New project", group: "Create", icon: FolderKanban, keywords: "create", run: () => {
+      navigate({ kind: "projects" });
+      requestAnimationFrame(() => window.dispatchEvent(new CustomEvent("base:new", { cancelable: true })));
+    } },
+    { id: "new-event", label: "New event", group: "Create", icon: CalendarDays, keywords: "calendar meeting", run: () => {
+      navigate({ kind: "calendar" });
+      requestAnimationFrame(() => window.dispatchEvent(new CustomEvent("base:new", { cancelable: true })));
+    } },
+    ...BUILTIN_TEMPLATES.map((t) => ({
+      id: `tpl-${t.id}`, label: `New page: ${t.name}`, group: "Create" as const, icon: FileStack, keywords: `template ${t.description}`,
+      run: () => navigate({ kind: "page", id: createPageFromTemplate(t.doc(), t.id === "daily" ? "" : t.name).id }),
+    })),
+    ...[...useData.getState().tables.pages.values()].filter((p) => p.isTemplate && !p.deletedAt).map((p) => ({
+      id: `tpl-${p.id}`, label: `New page: ${p.title || "Untitled template"}`, group: "Create" as const, icon: FileStack, keywords: "template",
+      run: () => navigate({ kind: "page", id: createPageFromTemplate(p.doc ?? { type: "doc", content: [] }).id }),
+    })),
+    { id: "stop-timer", label: "Stop timer", group: "General", icon: Timer, keywords: "time tracking", run: stopTimer },
     { id: "trash", label: "Open trash", group: "Navigate", icon: Trash2, keywords: "deleted restore bin", run: () => navigate({ kind: "trash" }) },
     { id: "backup", label: "Back up now", group: "Data", icon: Archive, keywords: "snapshot save", run: () => void createBackup("manual").then(() => toast({ title: "Backup created", tone: "success" })) },
     { id: "backups", label: "Manage backups", group: "Data", icon: Archive, keywords: "restore import", run: () => navigate({ kind: "settings", section: "data" }) },

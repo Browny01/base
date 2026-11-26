@@ -6,6 +6,7 @@ import { formatRelativeTime } from "@/domain/dates";
 import { PRIORITY_LABEL, STATUS_LABEL, type Id, type Priority, type TaskStatus } from "@/domain/types";
 import { STATUS_ICON, setPriority, setStatus } from "./taskActions";
 import { ActivityList } from "@/app/shell/ActivityList";
+import { Subtasks, TaskPlanningRows, TaskTime } from "./TaskExtras";
 
 /** Inspector panel for a task. Edits commit on blur so each is one undo step. */
 export function TaskDetails({ id }: { id: Id }) {
@@ -87,6 +88,7 @@ export function TaskDetails({ id }: { id: Id }) {
           <span>Someday</span>
           <Switch checked={task.someday} label="Someday" onChange={(v) => patchRecord("tasks", id, { someday: v, dueDate: v ? null : task.dueDate }, "Toggle someday")} />
         </div>
+        <TaskPlanningRows task={task} />
       </div>
       <div className="inspector-section">
         <div className="inspector-label">Notes</div>
@@ -100,6 +102,12 @@ export function TaskDetails({ id }: { id: Id }) {
           aria-label="Task notes"
           style={{ fieldSizing: "content" } as React.CSSProperties}
         />
+      </div>
+      <div className="inspector-section">
+        <Subtasks task={task} />
+      </div>
+      <div className="inspector-section">
+        <TaskTime task={task} />
       </div>
       <div className="inspector-section">
         <div className="prop-row"><span>Created</span><span>{formatRelativeTime(task.createdAt)}</span></div>

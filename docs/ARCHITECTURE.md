@@ -44,6 +44,10 @@ A modular monolith: one TypeScript codebase renders both the web app and the Tau
 
 Failure handling: a failed write shows a toast and logs; the in-memory state is kept so no typing is lost. (A durable retry queue is planned alongside sync.)
 
+## Startup
+
+`switchWorkspace` reads the workspace snapshot (one value) and paints; it then reads every table and reconciles, keeping records committed in the meantime (`touchedSinceCache`). `whenHydrated()` resolves when the tables have been read. See D-021.
+
 ## Navigation model
 
 No URL router. Each **tab** holds its own history stack of typed `Route`s (`src/app/routes.ts`). Up to two **panes** (split view) each show a tab. This mirrors desktop apps, preserves per-tab back/forward and keeps navigation synchronous. Deep links / URLs are a Phase 7 concern (web sharing).

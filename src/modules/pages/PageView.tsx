@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
-import { Columns2, FilePlus, FileX, Hash, MoreHorizontal, Pin, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { Columns2, FilePlus, FileStack, FileX, Hash, History, MoreHorizontal, Pin, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { Button, DropdownMenu, EmptyState, IconButton } from "@/design/ui";
-import { patchRecord, restoreFromTrash, useData, tagsOf, findOrCreateTag, addTag, removeTag } from "@/data/store";
+import { patchRecord, restoreFromTrash, useData, tagsOf, findOrCreateTag, addTag, removeTag, setTemplate, createPageFromTemplate } from "@/data/store";
+import { VersionHistoryDialog } from "./PageExtras";
 import { formatRelativeTime } from "@/domain/dates";
 import { wordCount } from "@/domain/doc";
 import type { Page } from "@/domain/types";
@@ -53,13 +54,14 @@ function autosize(el: HTMLTextAreaElement | null) {
   el.style.height = `${el.scrollHeight}px`;
 }
 
-function DocumentView({ page, scrollKey }: { page: Page; scrollKey: string }) {
+export function DocumentView({ page, scrollKey, extraActions }: { page: Page; scrollKey: string; extraActions?: React.ReactNode }) {
   const id = page.id;
   const [title, setTitle] = useState(page.title);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const editor = useRef<BlockEditorHandle | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pendingTitle = useRef<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const flushTitle = () => {
     clearTimeout(timer.current);
@@ -89,6 +91,7 @@ function DocumentView({ page, scrollKey }: { page: Page; scrollKey: string }) {
         title={title.trim() || "Untitled"}
         actions={
           <>
+            {extraActions}
             <IconButton
               icon={Pin}
               label={page.pinned ? "Unpin from sidebar" : "Pin to sidebar"}
@@ -104,6 +107,14 @@ function DocumentView({ page, scrollKey }: { page: Page; scrollKey: string }) {
                   if (!useUi.getState().panes.secondary) toggleSplit();
                   navigate({ kind: "page", id }, { pane: "secondary" });
                 } },
+                { label: "Version history", icon: History, onSelect: () => setHistoryOpen(true) },
+                { label: page.isTemplate ? "Stop using as template" : "Use as template", icon: FileStack, onSelect: () => setTemplate(id, !page.isTemplate) },
+                ...(page.isTemplate
+                  ? [{ label: "New page from this template", icon: FilePlus, onSelect: () => {
+                      const p = createPageFromTemplate(page.doc ?? { type: "doc", content: [] });
+                      navigate({ kind: "page", id: p.id });
+                    } }]
+                  : []),
                 { type: "separator" },
                 { label: "Move to trash", icon: Trash2, danger: true, onSelect: () => deletePage(id) },
               ]}
@@ -140,6 +151,7 @@ function DocumentView({ page, scrollKey }: { page: Page; scrollKey: string }) {
             <span>Edited {formatRelativeTime(page.updatedAt)} · {words.toLocaleString()} {words === 1 ? "word" : "words"}</span>
             <TagsRow pageId={id} />
           </div>
+          {page.isTemplate && <div className="template-banner">Template · insert it from the / menu, or use “New page from this template”</div>}
           <BlockEditor
             pageId={id}
             onReady={(h) => (editor.current = h)}
@@ -151,6 +163,7 @@ function DocumentView({ page, scrollKey }: { page: Page; scrollKey: string }) {
           />
         </article>
       </PaneBody>
+      <VersionHistoryDialog pageId={id} open={historyOpen} onOpenChange={setHistoryOpen} />
     </>
   );
 }

@@ -7,6 +7,7 @@ import { TableKit } from "@tiptap/extension-table";
 import { Details, DetailsContent, DetailsSummary } from "@tiptap/extension-details";
 import { Placeholder } from "@tiptap/extensions";
 import { Bold, Code, Italic, Link2, Strikethrough, Unlink } from "lucide-react";
+import { NodeSelection } from "@tiptap/pm/state";
 import { savePageDoc, useData, ensurePageDoc } from "@/data/store";
 import type { DocNode } from "@/domain/types";
 import { WikiLink } from "./WikiLink";
@@ -15,6 +16,12 @@ import { AttachmentImage } from "./AttachmentImage";
 import { SlashCommand } from "./SlashCommand";
 import { SuggestionPopup } from "./SuggestionPopup";
 import { DragHandle } from "./DragHandle";
+import { Column, Columns } from "./Columns";
+import { Bookmark, PasteEmbeds, Youtube } from "./Embeds";
+import { SyncedBlock } from "./SyncedBlock";
+import { MathDialog, editMath } from "./MathDialog";
+import { Mathematics } from "@tiptap/extension-mathematics";
+import "katex/dist/katex.min.css";
 import "./editor.css";
 
 const SAVE_DELAY = 400;
@@ -74,6 +81,21 @@ export function BlockEditor({
       AttachmentImage,
       WikiLink.configure({ pageId: () => pageId }),
       SlashCommand,
+      Columns,
+      Column,
+      Bookmark,
+      Youtube,
+      PasteEmbeds,
+      SyncedBlock,
+      Mathematics.configure({
+        katexOptions: { throwOnError: false },
+        blockOptions: {
+          onClick: (node, pos) => editMath(String(node.attrs.latex ?? ""), true, (latex) => editorRef.current?.chain().setNodeSelection(pos).updateBlockMath({ latex }).focus().run()),
+        },
+        inlineOptions: {
+          onClick: (node, pos) => editMath(String(node.attrs.latex ?? ""), false, (latex) => editorRef.current?.chain().setNodeSelection(pos).updateInlineMath({ latex }).focus().run()),
+        },
+      }),
     ],
     content: ensurePageDoc(pageId) as never,
     editorProps: {
@@ -153,6 +175,7 @@ export function BlockEditor({
       <DragHandle editor={editor} host={hostRef} />
       <FormatMenu editor={editor} />
       <SuggestionPopup />
+      <MathDialog />
     </div>
   );
 }
@@ -177,7 +200,7 @@ function FormatMenu({ editor }: { editor: Editor }) {
       editor={editor}
       className="fmt-menu"
       shouldShow={({ editor: ed, state }) =>
-        !state.selection.empty && ed.isEditable && !ed.isActive("codeBlock") && !ed.isActive("image") && state.selection.constructor.name !== "NodeSelection"
+        !state.selection.empty && ed.isEditable && !ed.isActive("codeBlock") && !ed.isActive("image") && !(state.selection instanceof NodeSelection)
       }
     >
       {linking ? (
