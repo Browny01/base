@@ -26,4 +26,18 @@ Short ADRs. Newest last. Change a decision by adding a new entry that supersedes
 
 **D-012 · Shortcuts that conflict with browsers.** ⌘T/⌘W can't be intercepted on the web, so tabs use ⌘⌥T / ⌘⌥W. ⌘N is intercepted where the browser allows; `C` is the reliable alternative.
 
+**D-014 · TipTap 3 for the block editor; own drag handle.** TipTap's official drag handle pulls in Yjs as a peer dependency; a ~120-line handle using ProseMirror's native drag (`view.dragging`) avoids that until collaboration needs Yjs anyway.
+
+**D-015 · Full-text search in a Web Worker on both platforms (not FTS5 yet).** One implementation, unit-testable, keeps typing smooth, and meets the target (10k pages searched in well under 150 ms). SQLite FTS5 stays the plan when the desktop stops loading whole workspaces into memory.
+
+**D-016 · Links are relations derived from the document.** Saving a page diffs its `wikiLink` nodes against `relations(kind=link)` in the same commit. Backlinks never drift from content and need no separate sync logic.
+
+**D-017 · Restores and imports create new workspaces.** Every id is remapped on import, so restoring can't overwrite or collide with live data. The user deletes what they don't need.
+
+**D-018 · Backups are JSON snapshots stored beside, not inside, the live data.** Desktop writes files to `<app data>/backups/` (atomic rename); web stores them in a separate IndexedDB store. Daily automatic, keep 10.
+
+**D-019 · Attachments are content-addressed (SHA-256) blobs in local storage.** Dedup for free; documents reference `attachment:<hash>`, never data URLs.
+
+**D-020 · Desktop capture = single-instance `base --capture` + best-effort global shortcut.** Wayland doesn't let apps grab global keys, so the reliable path is a window-manager binding that runs the CLI.
+
 **D-013 · Example workspaces are not seeded.** First run creates one "Personal" workspace with a welcome page and three starter tasks. Business workspaces (Systemly, Bridge, …) are created by the user.

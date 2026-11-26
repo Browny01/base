@@ -1,4 +1,4 @@
-import { createContext, lazy, Suspense, useContext, useLayoutEffect, useRef, type ReactNode } from "react";
+import { Component, createContext, lazy, Suspense, useContext, useLayoutEffect, useRef, type ReactNode } from "react";
 import { ChevronRight, PanelRight } from "lucide-react";
 import { IconButton } from "@/design/ui";
 import { currentRoute, focusPane, navigate, toggleInspector, useUi, type Pane as PaneId } from "@/state/ui";
@@ -14,6 +14,8 @@ const SettingsView = lazy(() => import("@/modules/settings/Settings"));
 const PageView = lazy(() => import("@/modules/pages/PageView"));
 const PagesListView = lazy(() => import("@/modules/pages/PagesList"));
 const PlannedView = lazy(() => import("@/modules/planned/Planned"));
+const TrashView = lazy(() => import("@/modules/trash/Trash"));
+const TagView = lazy(() => import("@/modules/pages/TagView"));
 
 interface PaneCtx {
   pane: PaneId;
@@ -41,9 +43,11 @@ export function Pane({ pane, tabId }: { pane: PaneId; tabId: string }) {
         onPointerDownCapture={() => focusPane(pane)}
         onFocusCapture={() => focusPane(pane)}
       >
-        <Suspense fallback={null}>
-          <RouteView key={key} route={route} scrollKey={key} />
-        </Suspense>
+        <ViewErrorBoundary key={key}>
+          <Suspense fallback={null}>
+            <RouteView route={route} scrollKey={key} />
+          </Suspense>
+        </ViewErrorBoundary>
       </section>
     </Ctx.Provider>
   );
@@ -65,6 +69,10 @@ function RouteView({ route, scrollKey }: { route: Route; scrollKey: string }) {
       return <SettingsView section={route.section} scrollKey={scrollKey} />;
     case "module":
       return <PlannedView id={route.id} scrollKey={scrollKey} />;
+    case "trash":
+      return <TrashView scrollKey={scrollKey} />;
+    case "tag":
+      return <TagView id={route.id} scrollKey={scrollKey} />;
   }
 }
 
@@ -131,4 +139,28 @@ export function PaneHeader({ actions, title }: { actions?: ReactNode; title?: Re
       </div>
     </header>
   );
+}
+
+/** Contains a crash to the one view; the shell, other pane and data stay usable. */
+class ViewErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  componentDidCatch(error: Error) {
+    console.error("[base] view crashed", error);
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="empty" role="alert">
+        <div className="empty-title">This view hit an error</div>
+        <div className="empty-text">Your data is safe. Navigate elsewhere or try again.</div>
+        <div className="empty-text mono faint">{this.state.error.message}</div>
+        <div className="empty-actions">
+          <button className="btn btn-secondary" onClick={() => this.setState({ error: null })}>Try again</button>
+        </div>
+      </div>
+    );
+  }
 }

@@ -1,0 +1,87 @@
+import { Extension, type Editor, type Range } from "@tiptap/core";
+import Suggestion from "@tiptap/suggestion";
+import { PluginKey } from "@tiptap/pm/state";
+import {
+  ChevronRight, Code2, Heading1, Heading2, Heading3, ImageIcon, Info, Link2, List, ListChecks, ListOrdered, Minus,
+  Pilcrow, Quote, Table,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { fuzzyFilter } from "@/domain/fuzzy";
+import { suggestionKeyDown, useSuggestion, type SuggestionItem } from "./suggestionStore";
+import { pickImage } from "./AttachmentImage";
+
+interface BlockCommand {
+  id: string;
+  label: string;
+  keywords: string;
+  icon: LucideIcon;
+  hint?: string;
+  group: "Basic" | "Lists" | "Advanced" | "Insert";
+  run: (editor: Editor, range: Range) => void;
+}
+
+const chain = (e: Editor, r: Range) => e.chain().focus().deleteRange(r);
+
+export const BLOCK_COMMANDS: BlockCommand[] = [
+  { id: "text", label: "Text", keywords: "paragraph plain", icon: Pilcrow, group: "Basic", run: (e, r) => chain(e, r).setParagraph().run() },
+  { id: "h1", label: "Heading 1", keywords: "title h1", icon: Heading1, hint: "#", group: "Basic", run: (e, r) => chain(e, r).setHeading({ level: 1 }).run() },
+  { id: "h2", label: "Heading 2", keywords: "subtitle h2", icon: Heading2, hint: "##", group: "Basic", run: (e, r) => chain(e, r).setHeading({ level: 2 }).run() },
+  { id: "h3", label: "Heading 3", keywords: "h3", icon: Heading3, hint: "###", group: "Basic", run: (e, r) => chain(e, r).setHeading({ level: 3 }).run() },
+  { id: "bullet", label: "Bulleted list", keywords: "ul unordered", icon: List, hint: "-", group: "Lists", run: (e, r) => chain(e, r).toggleBulletList().run() },
+  { id: "numbered", label: "Numbered list", keywords: "ol ordered", icon: ListOrdered, hint: "1.", group: "Lists", run: (e, r) => chain(e, r).toggleOrderedList().run() },
+  { id: "todo", label: "Checklist", keywords: "todo task checkbox", icon: ListChecks, hint: "[]", group: "Lists", run: (e, r) => chain(e, r).toggleTaskList().run() },
+  { id: "toggle", label: "Toggle", keywords: "details collapse fold", icon: ChevronRight, group: "Advanced", run: (e, r) => chain(e, r).setDetails().updateAttributes("details", { open: true }).run() },
+  { id: "quote", label: "Quote", keywords: "blockquote", icon: Quote, hint: ">", group: "Advanced", run: (e, r) => chain(e, r).toggleBlockquote().run() },
+  { id: "callout", label: "Callout", keywords: "note info aside", icon: Info, group: "Advanced", run: (e, r) => chain(e, r).setCallout("info").run() },
+  { id: "code", label: "Code block", keywords: "snippet pre", icon: Code2, hint: "```", group: "Advanced", run: (e, r) => chain(e, r).toggleCodeBlock().run() },
+  { id: "table", label: "Table", keywords: "grid", icon: Table, group: "Advanced", run: (e, r) => chain(e, r).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+  { id: "divider", label: "Divider", keywords: "hr rule line separator", icon: Minus, hint: "---", group: "Advanced", run: (e, r) => chain(e, r).setHorizontalRule().run() },
+  { id: "image", label: "Image", keywords: "picture photo upload", icon: ImageIcon, group: "Insert", run: (e, r) => {
+    chain(e, r).run();
+    void pickImage((src, alt) => e.chain().focus().setImage({ src, alt }).run());
+  } },
+  { id: "link", label: "Link to page", keywords: "wiki page mention reference", icon: Link2, hint: "[[", group: "Insert", run: (e, r) => chain(e, r).insertContent("[[").run() },
+];
+
+export const SlashCommand = Extension.create({
+  name: "slashCommand",
+  addProseMirrorPlugins() {
+    const editor = this.editor;
+    return [
+      Suggestion({
+        editor,
+        char: "/",
+        pluginKey: new PluginKey("slash"),
+        startOfLine: false,
+        // Don't open inside code blocks.
+        allow: ({ state, range }) => state.doc.resolve(range.from).parent.type.name !== "codeBlock",
+        command: () => {},
+        render: () => {
+          let range: Range = { from: 0, to: 0 };
+          const update = (p: { query: string; range: Range; clientRect?: (() => DOMRect | null) | null }) => {
+            range = p.range;
+            const list = p.query ? fuzzyFilter(BLOCK_COMMANDS, p.query, (c) => `${c.label} ${c.keywords}`, 20).map((x) => x.item) : BLOCK_COMMANDS;
+            const items: SuggestionItem[] = list.map((c) => ({
+              id: c.id,
+              label: c.label,
+              hint: c.hint,
+              icon: c.icon,
+              group: p.query ? undefined : c.group,
+              run: () => {
+                useSuggestion.setState({ open: false });
+                c.run(editor, range);
+              },
+            }));
+            useSuggestion.setState({ open: items.length > 0, kind: "slash", items, query: p.query, rect: p.clientRect?.() ?? null, index: 0 });
+          };
+          return {
+            onStart: update,
+            onUpdate: update,
+            onKeyDown: ({ event }) => suggestionKeyDown(event),
+            onExit: () => useSuggestion.setState({ open: false }),
+          };
+        },
+      }),
+    ];
+  },
+});

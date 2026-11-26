@@ -1,8 +1,11 @@
 import { useMemo } from "react";
-import { X } from "lucide-react";
+import { FileText, X } from "lucide-react";
 import { IconButton } from "@/design/ui";
 import { useUi, toggleInspector, currentRoute } from "@/state/ui";
-import { useData } from "@/data/store";
+import { backlinksOf, unlinkedMentionsOf, useData } from "@/data/store";
+import { docHeadings, wordCount } from "@/domain/doc";
+import { navigate } from "@/state/ui";
+import { ActivityList } from "./ActivityList";
 import { TaskDetails } from "@/modules/tasks/TaskDetails";
 import { formatRelativeTime } from "@/domain/dates";
 import { isTaskOpen } from "@/domain/types";
@@ -10,22 +13,66 @@ import { pageTitle } from "../routeMeta";
 
 function PageInfo({ id }: { id: string }) {
   const page = useData((s) => s.tables.pages.get(id));
+  const rv = useData((s) => s.versions.relations);
+  const pv = useData((s) => s.versions.pages);
+  const backlinks = useMemo(() => (page ? backlinksOf(id) : []), [id, rv, pv]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mentions = useMemo(() => (page ? unlinkedMentionsOf(id, page.title) : []), [id, page?.title, pv]); // eslint-disable-line react-hooks/exhaustive-deps
+  const headings = useMemo(() => docHeadings(page?.doc), [page?.doc]);
   if (!page) return null;
-  const words = page.content.trim() ? page.content.trim().split(/\s+/).length : 0;
+  const words = wordCount(page.content);
+  const open = (e: React.MouseEvent, pid: string) => navigate({ kind: "page", id: pid }, { newTab: e.metaKey || e.ctrlKey });
   return (
     <>
       <div className="inspector-section">
         <div className="inspector-title selectable">{pageTitle(page.title)}</div>
         <div className="prop-row"><span>Created</span><span>{formatRelativeTime(page.createdAt)}</span></div>
         <div className="prop-row"><span>Updated</span><span>{formatRelativeTime(page.updatedAt)}</span></div>
-        <div className="prop-row"><span>Pinned</span><span>{page.pinned ? "Yes" : "No"}</span></div>
+        <div className="prop-row"><span>Words</span><span className="tabular">{words.toLocaleString()} · {Math.max(1, Math.round(words / 230))} min read</span></div>
       </div>
-      <div className="inspector-section">
-        <div className="inspector-label">Statistics</div>
-        <div className="stat-grid">
-          <div className="stat"><div className="stat-value">{words.toLocaleString()}</div><div className="stat-label">Words</div></div>
-          <div className="stat"><div className="stat-value">{Math.max(1, Math.round(words / 230))} min</div><div className="stat-label">Reading time</div></div>
+      {headings.length > 0 && (
+        <div className="inspector-section">
+          <div className="inspector-label">Outline</div>
+          <nav className="outline" aria-label="Outline">
+            {headings.map((h) => (
+              <button
+                key={h.index}
+                className="outline-item truncate"
+                style={{ paddingLeft: 6 + (h.level - 1) * 12 }}
+                onClick={() => window.dispatchEvent(new CustomEvent("base:scroll-heading", { detail: { pageId: id, index: h.index } }))}
+              >
+                {h.text}
+              </button>
+            ))}
+          </nav>
         </div>
+      )}
+      <div className="inspector-section">
+        <div className="inspector-label">Backlinks <span className="faint tabular">{backlinks.length || ""}</span></div>
+        {backlinks.length ? (
+          backlinks.map((p) => (
+            <button key={p.id} className="link-row" onClick={(e) => open(e, p.id)}>
+              <FileText size={14} strokeWidth={1.75} />
+              <span className="truncate">{pageTitle(p.title)}</span>
+            </button>
+          ))
+        ) : (
+          <div className="faint" style={{ fontSize: "var(--text-xs)" }}>No pages link here yet. Type [[ in any page to link to this one.</div>
+        )}
+      </div>
+      {mentions.length > 0 && (
+        <div className="inspector-section">
+          <div className="inspector-label">Unlinked mentions <span className="faint tabular">{mentions.length}</span></div>
+          {mentions.map((p) => (
+            <button key={p.id} className="link-row" onClick={(e) => open(e, p.id)}>
+              <FileText size={14} strokeWidth={1.75} />
+              <span className="truncate">{pageTitle(p.title)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="inspector-section">
+        <div className="inspector-label">History</div>
+        <ActivityList entityId={id} updatedAt={page.updatedAt} />
       </div>
     </>
   );

@@ -10,7 +10,16 @@
 
 Playwright builds and serves the production bundle (`vite build && vite preview` on :1421). If a preview server is already running on 1421 it is reused — rebuild first or stop it, otherwise tests run against stale code.
 
-## Covered now
+## Covered now (Phase 2 additions)
+
+- Document helpers: text projection, links, headings, plain-text conversion, link remapping.
+- Search index: tokenising with diacritics, AND + prefix semantics, title weighting, updates/removals, snippets, 10k-document timing.
+- Store: link-relation diffing, self-links, unlinked mentions, subtree trash/restore (incl. orphan lift), purge with relations, tags, backup → restore with remapped ids and intact links/tags/parents, export → import round trip, invalid file rejection, activity logging.
+- E2E (`knowledge.spec.ts`): slash/markdown blocks persist across reload, `[[` link → backlink in inspector, trash with subpages → restore → permanent delete, palette full-text search, tags, backup now → restore.
+- Rust: attachments (content-addressed, id validation), activity ordering, backup metadata, safe ids.
+- Visual: `node scripts/editor-shots.mjs <dir> [dark|light]` drives the editor and captures link picker, slash menu, editor, bubble menu, backlinks and search.
+
+## Covered in Phase 1
 
 - Fuzzy ranking, DST-safe date maths, id ordering.
 - Store: seeding, persistence through adapter, undo/redo (memory + storage), undoing creation, soft delete, capture→task conversion, workspace isolation.

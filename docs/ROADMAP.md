@@ -10,9 +10,15 @@ Assessment of the old codebase, architecture, stack, data model, design system, 
 
 Shell (sidebar, tabs, split view, inspector, breadcrumbs), design tokens and themes, typography, menus, dialogs, tooltips, toasts, command palette, quick capture, keyboard system, workspace switching, settings, local persistence (IndexedDB + SQLite), undo/redo. Plus minimal working Tasks, Pages and Inbox so the shell is exercised by real data.
 
-## Phase 2 — Documents and knowledge
+## Phase 2 — Documents and knowledge ✓
 
-Block editor (TipTap): headings, lists, checklists, toggles, callouts, quotes, code, tables, images; markdown shortcuts; slash menu; drag blocks. Wiki-links `[[ ]]`, mentions, backlinks, relations table, tags. Full-text search (FTS5 / worker). Trash view with restore and permanent delete. Automatic backups + restore. Global desktop capture shortcut (Tauri global-shortcut + small capture window). Activity history. Lazy workspace hydration (PERFORMANCE.md §1).
+Done: block editor (TipTap) with headings, lists, checklists, toggles, callouts, quotes, code, tables, images (content-addressed attachments); markdown shortcuts; slash menu; drag-to-move blocks; formatting menu. `[[` / `@` page links, backlinks, unlinked mentions, outline, generic relations table, tags with tag views. Offline full-text search (worker-hosted inverted index). Trash with subtree restore and permanent delete. Daily automatic backups, manual backups, restore/import as new workspaces. Desktop capture via `base --capture` (single-instance) and a registered ⌘⇧Space / Super+Shift+Space shortcut. Activity history in the inspector. Per-view error boundaries.
+
+Moved to Phase 2.5 (knowledge extras): daily notes, page aliases, local and global graph views, orphaned-notes view, synced blocks, columns, maths, document templates, version history, lazy workspace hydration (PERFORMANCE.md §1), a dedicated lightweight capture window.
+
+## Phase 2.5 — Knowledge extras
+
+Daily notes · aliases · graph views · orphans · templates · version history (snapshots per page) · synced blocks · columns · maths (KaTeX) · lazy hydration · capture window.
 
 ## Phase 3 — Productivity
 

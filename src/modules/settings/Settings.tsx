@@ -1,11 +1,16 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Check, Plus } from "lucide-react";
 import { Button, Kbd, Segmented, Switch, cx } from "@/design/ui";
 import {
   useUi, setAppearance, toggleModuleHidden, navigate, DEFAULT_SECTIONS,
   type Density, type MotionPref, type TextSize, type ThemePref,
 } from "@/state/ui";
-import { useData, updateWorkspace, generateTestData, removeTestData, switchWorkspace, createWorkspace } from "@/data/store";
+import {
+  useData, updateWorkspace, generateTestData, removeTestData, switchWorkspace, createWorkspace,
+  createBackup, listBackups, deleteBackup, restoreBackup, importBackupJson,
+} from "@/data/store";
+import type { BackupMeta } from "@/domain/types";
+import { formatRelativeTime } from "@/domain/dates";
 import { MODULES } from "@/app/modules";
 import { SHORTCUTS } from "@/app/shortcuts";
 import { downloadExport, openShortcuts } from "@/app/actions";
@@ -188,6 +193,7 @@ function DataSettings() {
           <Button size="sm" variant="secondary" onClick={downloadExport}>Export JSON</Button>
         </Row>
       </div>
+      <Backups />
       <h3 className="settings-h3">Developer</h3>
       <div className="settings-group">
         <Row label="Generate a large workspace" description="Adds 50,000 tasks and 10,000 pages prefixed with [test] for performance testing.">
@@ -200,6 +206,77 @@ function DataSettings() {
             {busy === "Remove test data" ? "Removing…" : "Remove"}
           </Button>
         </Row>
+      </div>
+    </>
+  );
+}
+
+const fmtBytes = (n: number) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
+const REASON = { auto: "Automatic", manual: "Manual", "pre-restore": "Before restore" } as const;
+
+function Backups() {
+  const [rows, setRows] = useState<BackupMeta[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const refresh = () => void listBackups().then(setRows);
+  useEffect(refresh, []);
+
+  const restored = async (p: Promise<{ name: string; id: string }[]>) => {
+    setBusy(true);
+    try {
+      const ws = await p;
+      if (ws[0]) await switchWorkspace(ws[0].id);
+      toast({ title: `Restored ${ws.length} workspace${ws.length === 1 ? "" : "s"}`, description: ws.map((w) => w.name).join(", "), tone: "success" });
+    } catch (err) {
+      toast({ title: "Restore failed", description: String((err as Error).message ?? err), tone: "danger" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const importFile = () => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.onchange = async () => {
+      const f = input.files?.[0];
+      if (f) await restored(f.text().then((t) => importBackupJson(t, "imported")));
+    };
+    input.click();
+  };
+
+  return (
+    <>
+      <h3 className="settings-h3">Backups</h3>
+      <p className="settings-intro">
+        Base snapshots every workspace once a day and keeps the last 10. Restoring never overwrites anything: the backup comes back as new workspaces alongside your current ones.
+      </p>
+      <div className="settings-group">
+        <Row label="Back up now" description="Snapshot of all workspaces, stored on this device.">
+          <Button size="sm" variant="secondary" disabled={busy} onClick={async () => {
+            setBusy(true);
+            const m = await createBackup("manual").finally(() => setBusy(false));
+            toast({ title: "Backup created", description: `${m.records.toLocaleString()} records · ${fmtBytes(m.bytes)}`, tone: "success" });
+            refresh();
+          }}>Back up now</Button>
+        </Row>
+        <Row label="Import from file" description="A Base export or backup (.json). Imported as new workspaces.">
+          <Button size="sm" disabled={busy} onClick={importFile}>Choose file…</Button>
+        </Row>
+        {rows?.map((b) => (
+          <div key={b.id} className="settings-row" data-testid="backup-row">
+            <div className="grow">
+              <div className="settings-label">{new Date(b.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</div>
+              <div className="settings-desc">
+                {REASON[b.reason]} · {formatRelativeTime(b.createdAt)} · {b.workspaces} workspace{b.workspaces === 1 ? "" : "s"} · {b.records.toLocaleString()} records · {fmtBytes(b.bytes)}
+              </div>
+            </div>
+            <div className="settings-control">
+              <Button size="sm" disabled={busy} onClick={() => restored(restoreBackup(b.id))}>Restore</Button>
+              <Button size="sm" variant="ghost" disabled={busy} onClick={async () => { await deleteBackup(b.id); refresh(); }}>Delete</Button>
+            </div>
+          </div>
+        ))}
+        {rows && !rows.length && <Row label="No backups yet" description="The first automatic backup is taken shortly after launch."><span /></Row>}
       </div>
     </>
   );

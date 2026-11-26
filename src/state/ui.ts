@@ -58,7 +58,7 @@ interface UiState {
   shortcutsOpen: boolean;
 }
 
-export const DEFAULT_SECTIONS = ["pinned", "pages", "modules", "recent"];
+export const DEFAULT_SECTIONS = ["pinned", "pages", "tags", "modules", "recent"];
 
 const newTabId = () => Math.random().toString(36).slice(2, 10);
 const firstTab: Tab = { id: "t-home", history: [{ kind: "home" }], index: 0 };

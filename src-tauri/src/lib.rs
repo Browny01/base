@@ -1,11 +1,18 @@
 mod db;
 
-use db::Db;
+use base64::{engine::general_purpose::STANDARD as B64, Engine};
+use db::{safe_id, Db};
 use serde_json::Value;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use tauri::{Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 type DbState = Mutex<Option<Db>>;
+
+/// Set when `base --capture` launched the app before the UI was listening.
+static PENDING_CAPTURE: AtomicBool = AtomicBool::new(false);
+const CAPTURE_EVENT: &str = "base://capture";
 
 fn with_db<T>(state: &State<DbState>, f: impl FnOnce(&mut Db) -> Result<T, String>) -> Result<T, String> {
     let mut guard = state.lock().map_err(|_| "database lock poisoned".to_string())?;
@@ -13,15 +20,25 @@ fn with_db<T>(state: &State<DbState>, f: impl FnOnce(&mut Db) -> Result<T, Strin
     f(db)
 }
 
+fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+fn backup_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = data_dir(app)?.join("backups");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
 #[tauri::command]
-fn db_open(app: tauri::AppHandle, state: State<DbState>) -> Result<(), String> {
+fn db_open(app: AppHandle, state: State<DbState>) -> Result<(), String> {
     let mut guard = state.lock().map_err(|_| "database lock poisoned".to_string())?;
     if guard.is_some() {
         return Ok(());
     }
-    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    *guard = Some(Db::open(&dir.join("base.sqlite3")).map_err(|e| e.to_string())?);
+    *guard = Some(Db::open(&data_dir(&app)?.join("base.sqlite3")).map_err(|e| e.to_string())?);
     Ok(())
 }
 
@@ -55,9 +72,115 @@ fn db_count(state: State<DbState>, table: String, workspace_id: String) -> Resul
     with_db(&state, |db| db.count(&table, &workspace_id))
 }
 
+#[tauri::command]
+fn db_put_attachment(state: State<DbState>, id: String, mime: String, data_base64: String) -> Result<(), String> {
+    let bytes = B64.decode(data_base64).map_err(|e| e.to_string())?;
+    with_db(&state, |db| db.put_attachment(&id, &mime, &bytes))
+}
+
+#[tauri::command]
+fn db_get_attachment(state: State<DbState>, id: String) -> Result<Option<Value>, String> {
+    with_db(&state, |db| {
+        Ok(db.get_attachment(&id)?.map(|(mime, data)| serde_json::json!({ "mime": mime, "dataBase64": B64.encode(data) })))
+    })
+}
+
+#[tauri::command]
+fn db_put_activity(state: State<DbState>, rows: Vec<Value>) -> Result<(), String> {
+    with_db(&state, |db| db.put_activity(&rows))
+}
+
+#[tauri::command]
+fn db_list_activity(state: State<DbState>, entity_id: String, limit: i64) -> Result<Vec<Value>, String> {
+    with_db(&state, |db| db.list_activity(&entity_id, limit))
+}
+
+/// Backups are plain JSON files in `<app data>/backups/`, indexed in SQLite.
+/// Keeping them outside the database means a damaged database can't take its backups with it.
+#[tauri::command]
+fn backup_write(app: AppHandle, state: State<DbState>, meta: Value, json: String) -> Result<(), String> {
+    let id = safe_id(meta.get("id").and_then(Value::as_str).ok_or("meta.id missing")?)?.to_string();
+    let path = backup_dir(&app)?.join(format!("{id}.json"));
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, json).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+    with_db(&state, |db| db.put_backup_meta(&meta))
+}
+
+#[tauri::command]
+fn backup_list(state: State<DbState>) -> Result<Vec<Value>, String> {
+    with_db(&state, |db| db.list_backup_meta())
+}
+
+#[tauri::command]
+fn backup_read(app: AppHandle, id: String) -> Result<Option<String>, String> {
+    let path = backup_dir(&app)?.join(format!("{}.json", safe_id(&id)?));
+    match std::fs::read_to_string(path) {
+        Ok(s) => Ok(Some(s)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+fn backup_delete(app: AppHandle, state: State<DbState>, id: String) -> Result<(), String> {
+    let path = backup_dir(&app)?.join(format!("{}.json", safe_id(&id)?));
+    let _ = std::fs::remove_file(path);
+    with_db(&state, |db| db.delete_backup_meta(&id))
+}
+
+/// Called once by the UI after it starts listening, to catch a capture request made at launch.
+#[tauri::command]
+fn take_pending_capture() -> bool {
+    PENDING_CAPTURE.swap(false, Ordering::SeqCst)
+}
+
+fn request_capture(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+    let _ = app.emit(CAPTURE_EVENT, ());
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    if std::env::args().any(|a| a == "--capture") {
+        PENDING_CAPTURE.store(true, Ordering::SeqCst);
+    }
     tauri::Builder::default()
+        // Must be first: a second `base` (e.g. `base --capture` from a window-manager key
+        // binding) forwards its arguments here and exits.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            if argv.iter().any(|a| a == "--capture") {
+                request_capture(app);
+            } else if let Some(w) = app.get_webview_window("main") {
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }))
+        .setup(|app| {
+            #[cfg(desktop)]
+            {
+                use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+                let capture = Shortcut::new(Some(Modifiers::SUPER | Modifiers::SHIFT), Code::Space);
+                app.handle().plugin(
+                    tauri_plugin_global_shortcut::Builder::new()
+                        .with_handler(move |app, shortcut, event| {
+                            if shortcut == &capture && event.state() == ShortcutState::Pressed {
+                                request_capture(app);
+                            }
+                        })
+                        .build(),
+                )?;
+                // Not available on every platform (e.g. Wayland compositors); `base --capture` covers those.
+                if let Err(e) = app.global_shortcut().register(capture) {
+                    eprintln!("[base] global capture shortcut unavailable: {e}");
+                }
+            }
+            Ok(())
+        })
         .manage::<DbState>(Mutex::new(None))
         .invoke_handler(tauri::generate_handler![
             db_open,
@@ -66,7 +189,16 @@ pub fn run() {
             db_list,
             db_put_many,
             db_delete_many,
-            db_count
+            db_count,
+            db_put_attachment,
+            db_get_attachment,
+            db_put_activity,
+            db_list_activity,
+            backup_write,
+            backup_list,
+            backup_read,
+            backup_delete,
+            take_pending_capture
         ])
         .run(tauri::generate_context!())
         .expect("error while running Base");

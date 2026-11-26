@@ -77,10 +77,10 @@ test("page edits autosave and survive reload", async ({ page }) => {
   await page.keyboard.press("Enter");
   await page.keyboard.type("Hire a designer.");
   await expect(page.locator(".tab[aria-selected=true]")).toContainText("Q1 plan");
-  await page.waitForTimeout(600);
+  await page.waitForTimeout(700);
   await page.reload();
   await page.locator(".nav-item", { hasText: "Q1 plan" }).first().click();
-  await expect(page.getByLabel("Page content")).toHaveValue("Hire a designer.");
+  await expect(page.getByLabel("Page content")).toHaveText("Hire a designer.");
 });
 
 test("layout: sidebar, inspector, split view and tabs", async ({ page }) => {

@@ -15,14 +15,21 @@ Account → **Workspace** → Area → Project / Collection → Item. Phase 1 im
 
 Dates without a time (`dueDate`, `startDate`) are stored as local `YYYY-MM-DD` strings so they never shift across time zones or DST. Timed events (Phase 3) will store UTC instants plus an IANA zone.
 
-## Implemented (Phase 1)
+## Implemented (Phases 1–2)
 
 ```ts
 Workspace { id, name, color, sortKey, createdAt, updatedAt, archivedAt }
 Task      { …common, title, notes, status, priority, dueDate, startDate, someday, parentId, completedAt, sortKey }
-Page      { …common, title, content /* plain text; block doc in Phase 2 */, parentId, pinned, sortKey }
+Page      { …common, title, doc /* ProseMirror JSON */, content /* plain-text projection */, parentId, pinned, sortKey }
 Capture   { …common, text, kind: note|task|idea|link, processedAt }
+Relation  { …common, kind: link|tag, fromType, fromId, toType, toId }
+Tag       { …common, name, color }
+Activity  { id, workspaceId, entityType, entityId, label, at }          // append-only, queried per entity
+Attachment{ id = sha256, mime, bytes }                                  // content-addressed, global
+BackupMeta{ id, createdAt, reason, workspaces, records, bytes }          // + JSON payload
 ```
+
+Page documents: custom node `wikiLink { pageId, label }` (label is a snapshot for search/export; the UI shows the live title), `callout { tone }`, `image { src: "attachment:<sha256>" }`.
 
 `status`: `todo | in_progress | waiting | done | cancelled`. `priority`: 0 none, 1 urgent, 2 high, 3 medium, 4 low (sort order 1→4, then none).
 
@@ -58,7 +65,7 @@ Specialised tables, shared conventions — not one generic table (spec §12).
 | Person / Organisation | … | 6 |
 | Account / Transaction | amount as **integer minor units + currency code** (exact decimal) | 6 |
 
-### Relationship engine (Phase 2)
+### Relationship engine (implemented for links and tags)
 
 ```
 relations { id, workspaceId, fromType, fromId, toType, toId, kind, props JSON, createdAt, deletedAt }
@@ -67,6 +74,10 @@ relations { id, workspaceId, fromType, fromId, toType, toId, kind, props JSON, c
 
 `kind` examples: `link` (wiki-link/mention), `tag`, `parent`, `belongs_to` (task→project), `supports` (habit→goal), `contributes` (milestone→goal), `about` (note→person). Backlinks are a reverse index query, not stored twice. Rollups (project progress from tasks) are computed from relations, cached in memory and invalidated by table versions.
 
-### Activity history (Phase 2)
+### Activity history (implemented)
 
-Append-only `activity { id, entityType, entityId, action, diff JSON, at }`, written by `commit()` for undoable batches. Powers the inspector's history tab and weekly reviews.
+Append-only `activity`, written by `commit()`: one row per changed task/page per undoable batch; silent edits (typing) coalesced to one row per entity per 10 minutes. Diffs are not stored yet (needed for version history, Phase 2.5).
+
+### Schema versions
+
+IndexedDB v2 and SQLite `user_version` 2 add relations, tags, attachments, activity and the backup index. Both migrate forward in place; v1 data is untouched.

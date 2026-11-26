@@ -26,13 +26,14 @@ A modular monolith: one TypeScript codebase renders both the web app and the Tau
 | Design system | `src/design/` | Phase 1 ✓ |
 | Domain modules | `src/modules/`, `src/domain/` | Tasks, pages, inbox (basic) |
 | Data persistence | `src/data/`, `src-tauri/src/db.rs` | Phase 1 ✓ |
-| Search engine | `src/domain/fuzzy.ts` (titles) | FTS5 / worker index: Phase 2 |
-| Relationship engine | — | Phase 2 (`relations` table, see DATA_MODEL) |
+| Search engine | `src/domain/fuzzy.ts` (titles), `src/domain/search.ts` + `src/data/search.worker.ts` (full text) | Phase 2 ✓ |
+| Relationship engine | `relations` table; link diffing in `savePageDoc` | Phase 2 ✓ (links, tags) |
 | Analytics engine | — | Phase 6 |
 | Sync engine | — | Phase 7 |
 | Integration layer (API, MCP, Bridge) | — | Phase 7 |
 | Platform adapters | `src/data/{idb,tauri,memory}.ts` | Phase 1 ✓ |
-| Native services | `src-tauri/` | DB only; global capture shortcut Phase 2 |
+| Native services | `src-tauri/` | DB, backup files, single-instance `--capture`, global shortcut |
+| Editor | `src/modules/pages/editor/` | TipTap 3; custom nodes: wikiLink, callout, attachment image; slash + link suggestions; drag handle |
 
 ## Data flow
 

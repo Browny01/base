@@ -34,6 +34,17 @@ AMD Ryzen 5 5600G (6C/12T), 16 GB RAM, Linux 7.2 (Omarchy/Hyprland). Web measure
 
 Ordinary workspaces (hundreds to a few thousand records) load and navigate well inside targets; the misses only appear at the 60k-record stress size.
 
+## Phase 2 additions
+
+| Measurement | Result |
+|---|---|
+| Full-text query over 10,000 pages × ~200 words (unit test, Node) | < 150 ms asserted; typically single-digit ms |
+| Palette content search end-to-end (e2e) | results appear with the title matches, < 1 s including worker round trip |
+| Editor chunk (TipTap + ProseMirror + nodes) | 168 KB gzip, lazy-loaded on first page open; startup bundle unchanged |
+| 50k-task suite after Phase 2 | Anytime 223 ms · palette 109 ms · title search 96 ms · reload 2.36 s — unchanged within noise |
+
+Index build cost on workspace load is paid in the worker, off the main thread.
+
 ## Known limitations and plan
 
 1. **Whole-workspace load at startup.** Phase 1 loads every record of the active workspace into memory. At 60k records this costs ~2.3 s on IndexedDB. Plan (Phase 2): load hot sets first (open tasks, page titles), hydrate the rest in the background, and move IndexedDB reads to a worker. On desktop, query SQLite per view instead of loading everything.

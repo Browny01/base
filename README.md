@@ -6,7 +6,7 @@ A local-first personal and business operating system: tasks, pages, inbox and �
 
 Runs as a desktop app (Tauri 2 + SQLite) or in the browser (IndexedDB). No account, no network requests.
 
-**Status:** Phase 1 (application foundation). See [docs/PROGRESS.md](docs/PROGRESS.md).
+**Status:** Phase 2 (documents and knowledge) complete. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Run it
 
@@ -21,6 +21,14 @@ npm run desktop:dev    # desktop (needs Rust; on Linux also WebKitGTK 4.1)
 ```bash
 npm run typecheck && npm test && npm run e2e
 cargo test --manifest-path src-tauri/Cargo.toml
+```
+
+## Quick capture from anywhere (desktop)
+
+`base --capture` opens the capture box in the running app. On macOS/X11 ⌘⇧Space / Super+Shift+Space is registered automatically. On Wayland (e.g. Hyprland) bind it yourself:
+
+```
+bind = SUPER SHIFT, SPACE, exec, base --capture
 ```
 
 ## Keyboard

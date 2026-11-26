@@ -1,4 +1,4 @@
-import type { Id, TableMap, TableName, Workspace } from "@/domain/types";
+import type { Activity, BackupMeta, Id, TableMap, TableName, Workspace } from "@/domain/types";
 
 /**
  * Platform storage boundary. Domain code and stores only talk to this interface.
@@ -17,4 +17,18 @@ export interface StorageAdapter {
   /** Permanent deletion. Normal UI deletes are soft (deletedAt). */
   deleteMany(table: TableName, ids: Id[]): Promise<void>;
   count(table: TableName, workspaceId: Id): Promise<number>;
+
+  /** Content-addressed binary storage (id = SHA-256 of the bytes). */
+  putAttachment(id: Id, bytes: Uint8Array, mime: string): Promise<void>;
+  getAttachment(id: Id): Promise<{ bytes: Uint8Array; mime: string } | null>;
+
+  /** Append-only history; queried per entity, never loaded wholesale. */
+  putActivity(rows: Activity[]): Promise<void>;
+  listActivity(entityId: Id, limit: number): Promise<Activity[]>;
+
+  /** Backups are JSON snapshots stored outside the live tables. */
+  putBackup(meta: BackupMeta, json: string): Promise<void>;
+  listBackups(): Promise<BackupMeta[]>;
+  readBackup(id: Id): Promise<string | null>;
+  deleteBackup(id: Id): Promise<void>;
 }

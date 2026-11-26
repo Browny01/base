@@ -9,6 +9,8 @@ export type Route =
   | { kind: "pages" }
   | { kind: "page"; id: Id }
   | { kind: "settings"; section?: string }
+  | { kind: "trash" }
+  | { kind: "tag"; id: Id }
   | { kind: "module"; id: string };
 
 export const routeKey = (r: Route): string => {
@@ -19,6 +21,8 @@ export const routeKey = (r: Route): string => {
       return `page:${r.id}`;
     case "module":
       return `module:${r.id}`;
+    case "tag":
+      return `tag:${r.id}`;
     case "settings":
       return `settings:${r.section ?? "appearance"}`;
     default:

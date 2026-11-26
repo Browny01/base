@@ -1,13 +1,13 @@
 import type { LucideIcon } from "lucide-react";
 import {
   ArrowLeft, ArrowRight, Columns2, Download, FilePlus, Focus, Inbox, Keyboard, Moon, PanelLeft, PanelRight,
-  Plus, Settings, Sun, SunMoon, Undo2, Redo2, X, Zap,
+  Plus, Settings, Sun, SunMoon, Undo2, Redo2, X, Zap, Trash2, Archive,
 } from "lucide-react";
 import {
   focusedTab, currentRoute, goBack, goForward, navigate, openTab, setAppearance, toggleFocusMode,
   toggleInspector, toggleSidebar, toggleSplit, closeTab, useUi,
 } from "@/state/ui";
-import { createPage, exportWorkspaceJson, redo, undo, useData } from "@/data/store";
+import { createBackup, createPage, exportWorkspaceJson, redo, undo, useData } from "@/data/store";
 import { toast } from "@/state/toasts";
 import type { Route } from "./routes";
 
@@ -65,9 +65,9 @@ export function runRedo() {
   if (label) toast({ title: `Redid: ${label}`, duration: 2500 });
 }
 
-export function downloadExport() {
+export async function downloadExport() {
   const ws = useData.getState().workspaces.find((w) => w.id === useData.getState().activeWorkspaceId);
-  const blob = new Blob([exportWorkspaceJson()], { type: "application/json" });
+  const blob = new Blob([await exportWorkspaceJson()], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -99,7 +99,10 @@ export function getCommands(): Command[] {
     { id: "theme-system", label: "Use system theme", group: "Appearance", icon: SunMoon, keywords: "appearance mode auto", run: () => setAppearance({ theme: "system" }) },
     { id: "undo", label: "Undo", group: "General", icon: Undo2, shortcut: "undo", run: runUndo },
     { id: "redo", label: "Redo", group: "General", icon: Redo2, shortcut: "redo", run: runRedo },
-    { id: "export", label: "Export workspace as JSON", group: "Data", icon: Download, keywords: "backup download", run: downloadExport },
+    { id: "trash", label: "Open trash", group: "Navigate", icon: Trash2, keywords: "deleted restore bin", run: () => navigate({ kind: "trash" }) },
+    { id: "backup", label: "Back up now", group: "Data", icon: Archive, keywords: "snapshot save", run: () => void createBackup("manual").then(() => toast({ title: "Backup created", tone: "success" })) },
+    { id: "backups", label: "Manage backups", group: "Data", icon: Archive, keywords: "restore import", run: () => navigate({ kind: "settings", section: "data" }) },
+    { id: "export", label: "Export workspace as JSON", group: "Data", icon: Download, keywords: "backup download", run: () => void downloadExport() },
     { id: "shortcuts", label: "Keyboard shortcuts", group: "General", icon: Keyboard, shortcut: "shortcuts", keywords: "help keys", run: openShortcuts },
     { id: "settings", label: "Open settings", group: "General", icon: Settings, shortcut: "settings", keywords: "preferences", run: () => navigate({ kind: "settings" }) },
   ];

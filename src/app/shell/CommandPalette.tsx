@@ -1,10 +1,12 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as RDialog from "@radix-ui/react-dialog";
-import { CircleCheck, Clock, CornerDownLeft, FileText, Search } from "lucide-react";
+import { CircleCheck, Clock, CornerDownLeft, FileSearch, FileText, Hash, Search, Trash2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useUi, navigate, openTab } from "@/state/ui";
 import { useData } from "@/data/store";
 import { fuzzyMatch } from "@/domain/fuzzy";
+import { searchContent } from "@/data/search";
+import type { SearchHit } from "@/domain/search";
 import { isTaskOpen } from "@/domain/types";
 import { Kbd } from "@/design/ui";
 import { shortcutById } from "../shortcuts";
@@ -27,7 +29,7 @@ interface Item {
   score?: number;
 }
 
-const GROUP_ORDER = ["Recent", "Navigate", "Create", "Pages", "Tasks", "Layout", "Appearance", "Data", "General"];
+const GROUP_ORDER = ["Recent", "Navigate", "Create", "Pages", "Content", "Tags", "Tasks", "Layout", "Appearance", "Data", "General"];
 const PER_GROUP = 8;
 
 function Highlight({ text, indices }: { text: string; indices?: number[] }): ReactNode {
@@ -55,6 +57,7 @@ function navItems(): Item[] {
     items.push({ id: `nav:tasks:${v.id}`, label: v.label, sub: "My tasks", group: "Navigate", icon: CircleCheck, route: { kind: "tasks", view: v.id } });
   }
   for (const m of MODULES) items.push({ id: `nav:${m.id}`, label: m.label, group: "Navigate", icon: m.icon, route: m.route });
+  items.push({ id: "nav:trash", label: "Trash", group: "Navigate", icon: Trash2, route: { kind: "trash" } });
   return items;
 }
 
@@ -81,6 +84,17 @@ function PaletteBody({ mode, onClose }: { mode: "all" | "goto"; onClose: () => v
   const [active, setActive] = useState(0);
   const deferred = useDeferredValue(query);
   const listRef = useRef<HTMLDivElement>(null);
+  const [contentHits, setContentHits] = useState<{ q: string; hits: SearchHit[] }>({ q: "", hits: [] });
+  // Full-text search runs in the worker; results arrive a moment after title matches.
+  useEffect(() => {
+    const q = deferred.trim();
+    if (q.length < 2) return setContentHits({ q, hits: [] });
+    let live = true;
+    void searchContent(q, 12).then((hits) => live && setContentHits({ q, hits }));
+    return () => {
+      live = false;
+    };
+  }, [deferred]);
   const tables = useData((s) => s.tables);
   const recent = useUi((s) => s.recent);
 
@@ -126,6 +140,18 @@ function PaletteBody({ mode, onClose }: { mode: "all" | "goto"; onClose: () => v
         if (++pageHits > 200) break;
       }
     }
+    for (const tag of tables.tags.values()) {
+      if (tag.deletedAt) continue;
+      const m = fuzzyMatch(q, tag.name);
+      if (m) out.push({ id: `tag:${tag.id}`, label: `#${tag.name}`, group: "Tags", icon: Hash, route: { kind: "tag", id: tag.id }, score: m.score, indices: m.indices.map((i) => i + 1) });
+    }
+    if (contentHits.q === q) {
+      const titled = new Set(out.filter((o) => o.group === "Pages").map((o) => o.id));
+      for (const h of contentHits.hits) {
+        if (h.kind !== "page" || titled.has(`page:${h.id}`) || !tables.pages.get(h.id)) continue;
+        out.push({ id: `content:${h.id}`, label: h.title, sub: h.snippet, group: "Content", icon: FileSearch, route: { kind: "page", id: h.id }, score: h.score });
+      }
+    }
     if (mode === "all") {
       let taskHits = 0;
       for (const t of tables.tasks.values()) {
@@ -150,7 +176,7 @@ function PaletteBody({ mode, onClose }: { mode: "all" | "goto"; onClose: () => v
     }
     return out;
     // `deferred` drives recomputation; table contents are read at that moment.
-  }, [deferred, mode, tables, recent]);
+  }, [deferred, mode, tables, recent, contentHits]);
 
   // Group, order and cap.
   const grouped = useMemo(() => {

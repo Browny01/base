@@ -1,12 +1,12 @@
 import { memo, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import {
   ChevronDown, ChevronRight, CircleHelp, Clock, Columns2, Copy, EyeOff, FilePlus, FileText, Pin, PinOff,
-  Plus, Search, Settings, SquarePen, Trash2, ArrowDown, ArrowUp,
+  Plus, Search, Settings, SquarePen, Trash2, ArrowDown, ArrowUp, Hash,
 } from "lucide-react";
-import { useData, switchWorkspace, createWorkspace, patchRecord, softDelete, getRecord } from "@/data/store";
+import { useData, switchWorkspace, createWorkspace, patchRecord, deletePageTree, restoreFromTrash, getRecord } from "@/data/store";
 import {
   useUi, navigate, openTab, toggleSection, moveSection, toggleModuleHidden, togglePageExpanded, currentRoute,
-  toggleSplit, forgetRoute,
+  toggleSplit, forgetRoute, DEFAULT_SECTIONS,
 } from "@/state/ui";
 import { ContextMenu, DropdownMenu, IconButton, Dialog, Button, type MenuEntry } from "@/design/ui";
 import { MODULES, PRIMARY_NAV, type ModuleDef } from "../modules";
@@ -117,18 +117,18 @@ function pageMenu(p: Page): MenuEntry[] {
     },
     { label: "Copy title", icon: Copy, onSelect: () => void navigator.clipboard?.writeText(pageTitle(p.title)) },
     { type: "separator" },
-    { label: "Delete", icon: Trash2, danger: true, onSelect: () => deletePage(p.id) },
+    { label: "Move to trash", icon: Trash2, danger: true, onSelect: () => deletePage(p.id) },
   ];
 }
 
 export function deletePage(id: string) {
   const p = getRecord("pages", id);
   if (!p) return;
-  softDelete("pages", [id], "Delete page");
+  const n = deletePageTree(id);
   forgetRoute({ kind: "page", id });
   toast({
-    title: `Deleted “${pageTitle(p.title)}”`,
-    action: { label: "Undo", run: () => patchRecord("pages", id, { deletedAt: null }, "Restore page") },
+    title: `Moved “${pageTitle(p.title)}”${n > 1 ? ` and ${n - 1} subpage${n > 2 ? "s" : ""}` : ""} to trash`,
+    action: { label: "Undo", run: () => restoreFromTrash("pages", id) },
   });
 }
 
@@ -216,14 +216,24 @@ export function Sidebar() {
   const workspaces = useData((s) => s.workspaces);
   const activeWs = useData((s) => s.workspaces.find((w) => w.id === s.activeWorkspaceId));
   const adapterKind = useData((s) => s.adapterKind);
-  const sectionOrder = useUi((s) => s.sectionOrder);
+  const tables = useData((s) => s.tables);
+  const storedOrder = useUi((s) => s.sectionOrder);
+  // Sections added in later versions appear even if the saved order predates them.
+  const sectionOrder = useMemo(
+    () => [...storedOrder, ...DEFAULT_SECTIONS.filter((x) => !storedOrder.includes(x))],
+    [storedOrder],
+  );
+  const tagVersion = useData((s) => s.versions.tags);
+  const tags = useMemo(
+    () => [...tables.tags.values()].filter((t) => !t.deletedAt).sort((a, b) => a.name.localeCompare(b.name)),
+    [tables, tagVersion], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const hidden = useUi((s) => s.hiddenModules);
   const recent = useUi((s) => s.recent);
   const [wsDialog, setWsDialog] = useState(false);
 
   const taskVersion = useData((s) => s.versions.tasks);
   const captureVersion = useData((s) => s.versions.captures);
-  const tables = useData((s) => s.tables);
   const todayCount = useMemo(() => {
     const t = today();
     let n = 0;
@@ -272,6 +282,16 @@ export function Sidebar() {
         {!pagesData.roots.length && <div className="nav-empty">No pages yet</div>}
       </Section>
     ),
+    tags: tags.length ? (
+      <Section key="tags" id="tags" title="Tags">
+        {tags.slice(0, 20).map((t) => (
+          <button key={t.id} className="nav-item" aria-current={activeKey === `tag:${t.id}` ? "page" : undefined} onClick={openRoute({ kind: "tag", id: t.id })}>
+            <Hash strokeWidth={1.75} style={{ color: t.color }} />
+            <span className="truncate">{t.name}</span>
+          </button>
+        ))}
+      </Section>
+    ) : null,
     modules: (
       <Section key="modules" id="modules" title="Modules">
         {MODULES.filter((m) => !hidden.includes(m.id)).map((m) => (
@@ -349,6 +369,7 @@ export function Sidebar() {
       <div className="sidebar-foot">
         <IconButton icon={Settings} label="Settings" shortcut="settings" onClick={openRoute({ kind: "settings" })} />
         <IconButton icon={CircleHelp} label="Keyboard shortcuts" shortcut="shortcuts" onClick={openShortcuts} />
+        <IconButton icon={Trash2} label="Trash" aria-pressed={activeKey === "trash"} onClick={openRoute({ kind: "trash" })} />
         <span className="storage-badge" title={adapterKind === "sqlite" ? "Stored in SQLite on this device" : "Stored in this browser (IndexedDB)"}>
           Local
         </span>

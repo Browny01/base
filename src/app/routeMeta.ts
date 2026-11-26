@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { FileText, Settings } from "lucide-react";
+import { FileText, Hash, Settings, Trash2 } from "lucide-react";
 import { useData } from "@/data/store";
 import { MODULES, PRIMARY_NAV, moduleById } from "./modules";
 import { TASK_VIEWS, type Route } from "./routes";
@@ -31,6 +31,10 @@ export function routeMeta(route: Route, getPageTitle: (id: string) => string | u
       return { title: pageTitle(getPageTitle(route.id)), icon: FileText, parents: [{ title: "Pages", route: { kind: "pages" } }] };
     case "settings":
       return { title: "Settings", icon: Settings, parents: [] };
+    case "trash":
+      return { title: "Trash", icon: Trash2, parents: [] };
+    case "tag":
+      return { title: `#${getPageTitle(`tag:${route.id}`) ?? "tag"}`, icon: Hash, parents: [{ title: "Tags" }] };
     case "module": {
       const m = moduleById(route.id) ?? MODULES[0]!;
       return { title: m.label, icon: m.icon, parents: [] };
@@ -40,6 +44,8 @@ export function routeMeta(route: Route, getPageTitle: (id: string) => string | u
 
 /** Subscribes only to the page title it needs, so tabs don't re-render on every edit. */
 export function useRouteMeta(route: Route): RouteMeta {
-  const title = useData((s) => (route.kind === "page" ? s.tables.pages.get(route.id)?.title : undefined));
+  const title = useData((s) =>
+    route.kind === "page" ? s.tables.pages.get(route.id)?.title : route.kind === "tag" ? s.tables.tags.get(route.id)?.name : undefined,
+  );
   return routeMeta(route, () => title);
 }

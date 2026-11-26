@@ -1,8 +1,9 @@
 import { create } from "zustand";
-import type { Capture, CaptureKind, Id, Page, Task, TableMap, TableName, Workspace } from "@/domain/types";
+import type { Activity, BackupMeta, Capture, CaptureKind, DocNode, EntityType, Id, Page, Relation, Tag, Task, TableMap, TableName, Workspace } from "@/domain/types";
 import { TABLES } from "@/domain/types";
 import { newId } from "@/domain/ids";
 import { today } from "@/domain/dates";
+import { docLinks, docToText, remapDocLinks, textToDoc } from "@/domain/doc";
 import type { StorageAdapter } from "./adapter";
 import { toast } from "@/state/toasts";
 
@@ -43,7 +44,8 @@ interface DataState {
   canRedo: boolean;
 }
 
-const emptyTables = (): Tables => ({ tasks: new Map(), pages: new Map(), captures: new Map() });
+const emptyTables = (): Tables => ({ tasks: new Map(), pages: new Map(), captures: new Map(), relations: new Map(), tags: new Map() });
+const zeroVersions = (): Record<TableName, number> => ({ tasks: 0, pages: 0, captures: 0, relations: 0, tags: 0 });
 
 export const useData = create<DataState>(() => ({
   status: "loading",
@@ -52,7 +54,7 @@ export const useData = create<DataState>(() => ({
   workspaces: [],
   activeWorkspaceId: null,
   tables: emptyTables(),
-  versions: { tasks: 0, pages: 0, captures: 0 },
+  versions: zeroVersions(),
   canUndo: false,
   canRedo: false,
 }));
@@ -102,30 +104,25 @@ export async function initData(a: StorageAdapter, opts: { seed?: boolean } = {})
 export async function switchWorkspace(id: Id) {
   if (!adapter) throw new Error("Data not initialised");
   const started = performance.now();
-  const [tasks, pages, captures] = await Promise.all([
-    adapter.list("tasks", id),
-    adapter.list("pages", id),
-    adapter.list("captures", id),
-  ]);
+  const a = adapter;
+  const loaded = await Promise.all(TABLES.map((t) => a.list(t, id)));
   const tables = emptyTables();
-  for (const t of tasks) tables.tasks.set(t.id, t);
-  for (const p of pages) tables.pages.set(p.id, p);
-  for (const c of captures) tables.captures.set(c.id, c);
+  TABLES.forEach((t, i) => {
+    const map = tables[t] as Map<Id, AnyRecord>;
+    for (const r of loaded[i]!) map.set(r.id, r);
+  });
   undoStack.length = 0;
   redoStack.length = 0;
   const v = get().versions;
-  set({
-    activeWorkspaceId: id,
-    tables,
-    versions: { tasks: v.tasks + 1, pages: v.pages + 1, captures: v.captures + 1 },
-    canUndo: false,
-    canRedo: false,
-  });
+  const versions = { ...v };
+  for (const t of TABLES) versions[t] += 1;
+  set({ activeWorkspaceId: id, tables, versions, canUndo: false, canRedo: false });
+  for (const l of loadListeners) l(id);
   safeLocal(() => localStorage.setItem(LAST_WS_KEY, id));
   if (import.meta.env.DEV) {
     console.debug(`[base] workspace loaded in ${(performance.now() - started).toFixed(1)}ms`, {
-      tasks: tasks.length,
-      pages: pages.length,
+      tasks: tables.tasks.size,
+      pages: tables.pages.size,
     });
   }
 }
@@ -172,10 +169,59 @@ function persist(changes: Change[], direction: "forward" | "backward") {
     });
 }
 
+// ---------------------------------------------------------------------------
+// Listeners (search index, activity) — kept outside React.
+
+const commitListeners = new Set<(changes: Change[]) => void>();
+const loadListeners = new Set<(workspaceId: Id) => void>();
+export function onCommit(fn: (changes: Change[]) => void) {
+  commitListeners.add(fn);
+  return () => commitListeners.delete(fn);
+}
+export function onWorkspaceLoaded(fn: (workspaceId: Id) => void) {
+  loadListeners.add(fn);
+  return () => loadListeners.delete(fn);
+}
+function notify(changes: Change[]) {
+  for (const l of commitListeners) l(changes);
+}
+
+// ---------------------------------------------------------------------------
+// Activity history
+
+const ENTITY_OF: Partial<Record<TableName, EntityType>> = { tasks: "task", pages: "page" };
+/** Silent edits (typing) are logged at most once per entity per window. */
+const SILENT_WINDOW = 10 * 60_000;
+const lastSilent = new Map<Id, number>();
+
+function recordActivity(label: string, changes: Change[], undoable: boolean) {
+  const a = adapter;
+  if (!a) return;
+  const now = Date.now();
+  const rows: Activity[] = [];
+  for (const c of changes) {
+    const type = ENTITY_OF[c.table];
+    const rec = (c.after ?? c.before)!;
+    if (!type) continue;
+    if (!undoable) {
+      if (now - (lastSilent.get(rec.id) ?? 0) < SILENT_WINDOW) continue;
+      lastSilent.set(rec.id, now);
+    }
+    rows.push({ id: newId(now), workspaceId: rec.workspaceId, entityType: type, entityId: rec.id, label: c.before ? label : `Created`, at: now });
+  }
+  if (rows.length) writeChain = writeChain.then(() => a.putActivity(rows)).catch((e) => console.error("[base] activity", e));
+}
+
+export function listActivity(entityId: Id, limit = 30) {
+  return adapter ? adapter.listActivity(entityId, limit) : Promise.resolve([]);
+}
+
 export function commit(label: string, changes: Change[], opts: { undoable?: boolean } = {}) {
   if (!changes.length) return;
   apply(changes, "forward");
   persist(changes, "forward");
+  notify(changes);
+  recordActivity(label, changes, opts.undoable !== false);
   if (opts.undoable !== false) {
     undoStack.push({ label, changes });
     if (undoStack.length > UNDO_LIMIT) undoStack.shift();
@@ -189,6 +235,7 @@ export function undo(): string | null {
   if (!batch) return null;
   apply([...batch.changes].reverse(), "backward");
   persist(batch.changes, "backward");
+  notify(batch.changes.map((c) => ({ table: c.table, before: c.after, after: c.before })));
   redoStack.push(batch);
   set({ canUndo: undoStack.length > 0, canRedo: true });
   return batch.label;
@@ -199,6 +246,7 @@ export function redo(): string | null {
   if (!batch) return null;
   apply(batch.changes, "forward");
   persist(batch.changes, "forward");
+  notify(batch.changes);
   undoStack.push(batch);
   set({ canUndo: true, canRedo: redoStack.length > 0 });
   return batch.label;
@@ -292,6 +340,7 @@ export function createPage(input: Partial<Page> = {}): Page {
   const page: Page = {
     ...base(now),
     title: "",
+    doc: null,
     content: "",
     parentId: null,
     pinned: false,
@@ -338,6 +387,7 @@ export function processCapture(id: Id, into: "task" | "page" | "archive"): Id | 
     const page: Page = {
       ...base(now),
       title: (first ?? "").trim(),
+      doc: rest.join("\n").trim() ? textToDoc(rest.join("\n").trim()) : null,
       content: rest.join("\n").trim(),
       parentId: null,
       pinned: false,
@@ -425,6 +475,7 @@ async function seedFirstRun(a: StorageAdapter): Promise<Workspace> {
       ...common,
       id: newId(now + 10),
       title: "Welcome to Base",
+      doc: null,
       content:
         "Base keeps your tasks, notes and plans in one local-first workspace.\n\n" +
         "A few things to try:\n" +
@@ -433,6 +484,7 @@ async function seedFirstRun(a: StorageAdapter): Promise<Workspace> {
         "• ? lists every keyboard shortcut.\n" +
         "• ⌘\\ / Ctrl \\ collapses the sidebar; ⌘. / Ctrl . toggles the inspector.\n\n" +
         "Everything is stored on this device. Nothing is sent anywhere.",
+      // Filled from `content` the first time the page is opened.
       parentId: null,
       pinned: true,
       sortKey: now,
@@ -485,6 +537,7 @@ export async function generateTestData(taskCount: number, pageCount: number) {
       updatedAt: now - i * 3_600_000,
       deletedAt: null,
       title: `[test] ${pick(i)} notes ${i}`,
+      doc: null,
       content: `Generated page ${i}. `.repeat(40),
       parentId: null,
       pinned: false,
@@ -505,20 +558,344 @@ export async function removeTestData() {
   await switchWorkspace(wsId());
 }
 
-/** Full JSON export of the active workspace, including soft-deleted records. */
-export function exportWorkspaceJson(): string {
-  const { tables, workspaces, activeWorkspaceId } = get();
-  return JSON.stringify(
-    {
-      format: "base-workspace",
-      version: 1,
-      exportedAt: new Date().toISOString(),
-      workspace: workspaces.find((w) => w.id === activeWorkspaceId),
-      tasks: [...tables.tasks.values()],
-      pages: [...tables.pages.values()],
-      captures: [...tables.captures.values()],
-    },
-    null,
-    2,
-  );
+// ---------------------------------------------------------------------------
+// Pages: block documents and link relations
+
+/**
+ * Saves a page's document. Link relations are diffed in the same commit, so
+ * backlinks are always consistent with the document that produced them.
+ */
+export function savePageDoc(id: Id, doc: DocNode, opts: { title?: string } = {}) {
+  const before = getRecord("pages", id);
+  if (!before) return;
+  const now = Date.now();
+  const after: Page = { ...before, doc, content: docToText(doc), updatedAt: now, ...(opts.title !== undefined ? { title: opts.title } : {}) };
+  const changes: Change[] = [{ table: "pages", before, after }];
+  const wanted = docLinks(doc);
+  wanted.delete(id);
+  const existing = new Map<Id, Relation>();
+  for (const r of get().tables.relations.values()) {
+    if (r.kind === "link" && r.fromId === id && !r.deletedAt) existing.set(r.toId, r);
+  }
+  for (const [toId, r] of existing) {
+    if (!wanted.has(toId)) changes.push({ table: "relations", before: r, after: null });
+  }
+  for (const toId of wanted) {
+    if (existing.has(toId)) continue;
+    const rel: Relation = {
+      id: newId(now), workspaceId: before.workspaceId, createdAt: now, updatedAt: now, deletedAt: null,
+      kind: "link", fromType: "page", fromId: id, toType: "page", toId,
+    };
+    changes.push({ table: "relations", before: null, after: rel });
+  }
+  commit("Edit page", changes, { undoable: false });
+}
+
+/** Pages linking to `id` (backlinks). */
+export function backlinksOf(id: Id): Page[] {
+  const { tables } = get();
+  const out: Page[] = [];
+  for (const r of tables.relations.values()) {
+    if (r.kind !== "link" || r.toId !== id || r.deletedAt) continue;
+    const p = tables.pages.get(r.fromId);
+    if (p && !p.deletedAt) out.push(p);
+  }
+  return out.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+/** Pages that mention `title` in plain text without linking to it. */
+export function unlinkedMentionsOf(id: Id, title: string, limit = 20): Page[] {
+  const t = title.trim().toLowerCase();
+  if (t.length < 3) return [];
+  const linked = new Set(backlinksOf(id).map((p) => p.id));
+  const out: Page[] = [];
+  for (const p of get().tables.pages.values()) {
+    if (p.id === id || p.deletedAt || linked.has(p.id)) continue;
+    if (p.content.toLowerCase().includes(t)) {
+      out.push(p);
+      if (out.length >= limit) break;
+    }
+  }
+  return out;
+}
+
+export function descendantsOf(id: Id): Id[] {
+  const byParent = new Map<Id, Id[]>();
+  for (const p of get().tables.pages.values()) {
+    if (p.parentId) (byParent.get(p.parentId) ?? byParent.set(p.parentId, []).get(p.parentId)!).push(p.id);
+  }
+  const out: Id[] = [];
+  const stack = [...(byParent.get(id) ?? [])];
+  while (stack.length) {
+    const next = stack.pop()!;
+    out.push(next);
+    stack.push(...(byParent.get(next) ?? []));
+  }
+  return out;
+}
+
+/** Soft-deletes a page and its live subpages together, so restore brings the subtree back. */
+export function deletePageTree(id: Id): number {
+  const now = Date.now();
+  const ids = [id, ...descendantsOf(id).filter((d) => !getRecord("pages", d)?.deletedAt)];
+  const changes: Change[] = [];
+  for (const pid of ids) {
+    const before = getRecord("pages", pid)!;
+    changes.push({ table: "pages", before, after: { ...before, deletedAt: now, updatedAt: now } });
+  }
+  commit(ids.length > 1 ? "Delete pages" : "Delete page", changes);
+  return ids.length;
+}
+
+// ---------------------------------------------------------------------------
+// Trash
+
+/** Restores a record; for pages, also the subpages deleted with it. */
+export function restoreFromTrash(table: "pages" | "tasks", id: Id) {
+  const rec = getRecord(table, id);
+  if (!rec?.deletedAt) return;
+  const ids = [id];
+  if (table === "pages") {
+    for (const d of descendantsOf(id)) if (getRecord("pages", d)?.deletedAt === rec.deletedAt) ids.push(d);
+  }
+  const now = Date.now();
+  const changes: Change[] = ids.map((rid) => {
+    const before = getRecord(table, rid)!;
+    let after = { ...before, deletedAt: null, updatedAt: now } as AnyRecord;
+    // Restoring under a parent that is still in the trash would hide it; lift to top level.
+    if (table === "pages" && rid === id) {
+      const parent = (after as Page).parentId ? getRecord("pages", (after as Page).parentId!) : null;
+      if (parent?.deletedAt) after = { ...(after as Page), parentId: null };
+    }
+    return { table, before, after };
+  });
+  commit("Restore", changes);
+}
+
+/** Permanently deletes records and every relation that touches them. Not undoable. */
+export function purge(items: Array<{ table: "pages" | "tasks"; id: Id }>) {
+  const ids = new Set(items.map((i) => i.id));
+  const changes: Change[] = [];
+  for (const { table, id } of items) {
+    const before = getRecord(table, id);
+    if (before) changes.push({ table, before, after: null });
+  }
+  for (const r of get().tables.relations.values()) {
+    if (ids.has(r.fromId) || ids.has(r.toId)) changes.push({ table: "relations", before: r, after: null });
+  }
+  commit("Delete permanently", changes, { undoable: false });
+}
+
+export function trashItems() {
+  const { tables } = get();
+  const pages = [...tables.pages.values()].filter((p) => p.deletedAt);
+  const tasks = [...tables.tasks.values()].filter((t) => t.deletedAt);
+  return { pages, tasks };
+}
+
+// ---------------------------------------------------------------------------
+// Tags
+
+const TAG_COLORS = ["#5e7cf0", "#2fa57a", "#d9822b", "#c2569b", "#7a68e0", "#3497b8", "#c9a227", "#d4504a"];
+
+export function findOrCreateTag(name: string): Tag {
+  const clean = name.trim().replace(/^#/, "");
+  for (const t of get().tables.tags.values()) {
+    if (!t.deletedAt && t.name.toLowerCase() === clean.toLowerCase()) return t;
+  }
+  const now = Date.now();
+  const tag: Tag = { ...base(now), name: clean, color: TAG_COLORS[get().tables.tags.size % TAG_COLORS.length]! };
+  commit("Create tag", [{ table: "tags", before: null, after: tag }]);
+  return tag;
+}
+
+export function tagsOf(entityId: Id): Tag[] {
+  const { tables } = get();
+  const out: Tag[] = [];
+  for (const r of tables.relations.values()) {
+    if (r.kind === "tag" && r.fromId === entityId && !r.deletedAt) {
+      const t = tables.tags.get(r.toId);
+      if (t && !t.deletedAt) out.push(t);
+    }
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function taggedWith(tagId: Id): Page[] {
+  const { tables } = get();
+  const out: Page[] = [];
+  for (const r of tables.relations.values()) {
+    if (r.kind === "tag" && r.toId === tagId && !r.deletedAt && r.fromType === "page") {
+      const p = tables.pages.get(r.fromId);
+      if (p && !p.deletedAt) out.push(p);
+    }
+  }
+  return out.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export function addTag(pageId: Id, tag: Tag) {
+  if (tagsOf(pageId).some((t) => t.id === tag.id)) return;
+  const now = Date.now();
+  const rel: Relation = { ...base(now), kind: "tag", fromType: "page", fromId: pageId, toType: "tag", toId: tag.id };
+  commit("Add tag", [{ table: "relations", before: null, after: rel }]);
+}
+
+export function removeTag(pageId: Id, tagId: Id) {
+  const changes: Change[] = [];
+  for (const r of get().tables.relations.values()) {
+    if (r.kind === "tag" && r.fromId === pageId && r.toId === tagId && !r.deletedAt) changes.push({ table: "relations", before: r, after: null });
+  }
+  commit("Remove tag", changes);
+}
+
+/** Converts a Phase 1 plain-text page to a block document on first open. */
+export function ensurePageDoc(id: Id): DocNode {
+  const p = getRecord("pages", id)!;
+  return p.doc ?? textToDoc(p.content);
+}
+
+// ---------------------------------------------------------------------------
+// Attachments
+
+export async function saveAttachment(file: Blob): Promise<string> {
+  if (!adapter) throw new Error("Data not initialised");
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const hash = await crypto.subtle.digest("SHA-256", bytes);
+  const id = [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  // Content-addressed: identical files are stored once.
+  if (!(await adapter.getAttachment(id))) await adapter.putAttachment(id, bytes, file.type || "application/octet-stream");
+  return id;
+}
+
+const attachmentUrls = new Map<string, Promise<string | null>>();
+/** Object URL for an attachment, cached for the session. */
+export function attachmentUrl(id: string): Promise<string | null> {
+  let p = attachmentUrls.get(id);
+  if (!p) {
+    p = (adapter?.getAttachment(id) ?? Promise.resolve(null)).then((a) =>
+      a ? URL.createObjectURL(new Blob([a.bytes as BlobPart], { type: a.mime })) : null,
+    );
+    attachmentUrls.set(id, p);
+  }
+  return p;
+}
+
+// ---------------------------------------------------------------------------
+// Backups, export and import
+
+export interface WorkspaceSnapshot {
+  workspace: Workspace;
+  tasks: Task[];
+  pages: Page[];
+  captures: Capture[];
+  relations: Relation[];
+  tags: Tag[];
+}
+export interface BackupFile {
+  format: "base-backup";
+  version: 2;
+  createdAt: string;
+  workspaces: WorkspaceSnapshot[];
+}
+
+async function snapshot(workspaceIds?: Id[]): Promise<BackupFile> {
+  if (!adapter) throw new Error("Data not initialised");
+  await flushWrites();
+  const all = await adapter.listWorkspaces();
+  const chosen = all.filter((w) => !w.archivedAt && (!workspaceIds || workspaceIds.includes(w.id)));
+  const workspaces: WorkspaceSnapshot[] = [];
+  for (const ws of chosen) {
+    const [tasks, pages, captures, relations, tags] = await Promise.all([
+      adapter.list("tasks", ws.id), adapter.list("pages", ws.id), adapter.list("captures", ws.id),
+      adapter.list("relations", ws.id), adapter.list("tags", ws.id),
+    ]);
+    workspaces.push({ workspace: ws, tasks, pages, captures, relations, tags });
+  }
+  return { format: "base-backup", version: 2, createdAt: new Date().toISOString(), workspaces };
+}
+
+const AUTO_KEEP = 10;
+const AUTO_EVERY = 24 * 3600_000;
+
+export async function createBackup(reason: BackupMeta["reason"]): Promise<BackupMeta> {
+  if (!adapter) throw new Error("Data not initialised");
+  const snap = await snapshot();
+  const json = JSON.stringify(snap);
+  const records = snap.workspaces.reduce((n, w) => n + w.tasks.length + w.pages.length + w.captures.length + w.relations.length + w.tags.length, 0);
+  const meta: BackupMeta = { id: newId(), createdAt: Date.now(), reason, workspaces: snap.workspaces.length, records, bytes: json.length };
+  await adapter.putBackup(meta, json);
+  if (reason === "auto") {
+    const autos = (await adapter.listBackups()).filter((b) => b.reason === "auto");
+    for (const old of autos.slice(AUTO_KEEP)) await adapter.deleteBackup(old.id);
+  }
+  return meta;
+}
+
+export function listBackups() {
+  return adapter ? adapter.listBackups() : Promise.resolve([]);
+}
+export function deleteBackup(id: Id) {
+  return adapter?.deleteBackup(id);
+}
+
+/** Takes a daily automatic backup, a few seconds after startup so it never competes with first paint. */
+export function scheduleAutoBackup(delayMs = 8000) {
+  setTimeout(async () => {
+    try {
+      const last = (await listBackups()).find((b) => b.reason === "auto");
+      if (!last || Date.now() - last.createdAt > AUTO_EVERY) await createBackup("auto");
+    } catch (err) {
+      console.error("[base] auto backup failed", err);
+    }
+  }, delayMs);
+}
+
+export async function exportWorkspaceJson(): Promise<string> {
+  const id = get().activeWorkspaceId;
+  return JSON.stringify(await snapshot(id ? [id] : undefined), null, 2);
+}
+
+/**
+ * Imports a backup or export as *new* workspaces. Every id is remapped, so a
+ * restore never overwrites or collides with existing data.
+ */
+export async function importBackupJson(json: string, label = "restored"): Promise<Workspace[]> {
+  if (!adapter) throw new Error("Data not initialised");
+  const parsed = JSON.parse(json) as { format?: string; workspaces?: WorkspaceSnapshot[]; workspace?: Workspace };
+  let snaps: WorkspaceSnapshot[];
+  if (parsed.format === "base-backup" && Array.isArray(parsed.workspaces)) snaps = parsed.workspaces;
+  else if (parsed.format === "base-workspace" && parsed.workspace) {
+    // Phase 1 single-workspace export.
+    const p = parsed as unknown as WorkspaceSnapshot;
+    snaps = [{ workspace: p.workspace, tasks: p.tasks ?? [], pages: p.pages ?? [], captures: p.captures ?? [], relations: [], tags: [] }];
+  } else throw new Error("Not a Base backup file");
+
+  const created: Workspace[] = [];
+  for (const snap of snaps) {
+    const map = new Map<Id, Id>();
+    const remap = (id: Id | null) => (id ? (map.get(id) ?? id) : id);
+    const fresh = (id: Id) => {
+      const n = newId();
+      map.set(id, n);
+      return n;
+    };
+    const stamp = new Date().toISOString().slice(0, 10);
+    const ws = await createWorkspace(`${snap.workspace.name} (${label} ${stamp})`);
+    for (const t of TABLES) for (const r of (snap as unknown as Record<TableName, AnyRecord[]>)[t] ?? []) fresh(r.id);
+    const fix = <T extends AnyRecord>(r: T): T => ({ ...r, id: map.get(r.id)!, workspaceId: ws.id });
+    await adapter.putMany("tasks", snap.tasks.map((t) => ({ ...fix(t), parentId: remap(t.parentId) })));
+    await adapter.putMany("pages", snap.pages.map((p) => ({ ...fix(p), doc: remapDocLinks(p.doc ?? null, map), parentId: remap(p.parentId) })));
+    await adapter.putMany("captures", snap.captures.map(fix));
+    await adapter.putMany("tags", snap.tags.map(fix));
+    await adapter.putMany("relations", snap.relations.map((r) => ({ ...fix(r), fromId: remap(r.fromId)!, toId: remap(r.toId)! })));
+    created.push(ws);
+  }
+  return created;
+}
+
+export async function restoreBackup(id: Id): Promise<Workspace[]> {
+  if (!adapter) throw new Error("Data not initialised");
+  const json = await adapter.readBackup(id);
+  if (!json) throw new Error("Backup not found");
+  return importBackupJson(json, "restored");
 }

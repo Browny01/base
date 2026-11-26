@@ -1,4 +1,5 @@
-import type { Id, TableMap, TableName, Workspace } from "@/domain/types";
+import type { Activity, BackupMeta, Id, TableMap, TableName, Workspace } from "@/domain/types";
+import { TABLES } from "@/domain/types";
 import type { StorageAdapter } from "./adapter";
 
 const clone = <T>(v: T): T => structuredClone(v);
@@ -6,11 +7,10 @@ const clone = <T>(v: T): T => structuredClone(v);
 export class MemoryAdapter implements StorageAdapter {
   readonly kind = "memory" as const;
   private workspaces = new Map<Id, Workspace>();
-  private tables: { [K in TableName]: Map<Id, TableMap[K]> } = {
-    tasks: new Map(),
-    pages: new Map(),
-    captures: new Map(),
-  };
+  private tables = Object.fromEntries(TABLES.map((t) => [t, new Map()])) as { [K in TableName]: Map<Id, TableMap[K]> };
+  private attachments = new Map<Id, { bytes: Uint8Array; mime: string }>();
+  private activity: Activity[] = [];
+  private backups = new Map<Id, { meta: BackupMeta; json: string }>();
 
   async open() {}
   async listWorkspaces() {
@@ -32,5 +32,29 @@ export class MemoryAdapter implements StorageAdapter {
   }
   async count(table: TableName, workspaceId: Id) {
     return (await this.list(table, workspaceId)).length;
+  }
+  async putAttachment(id: Id, bytes: Uint8Array, mime: string) {
+    this.attachments.set(id, { bytes: bytes.slice(), mime });
+  }
+  async getAttachment(id: Id) {
+    return this.attachments.get(id) ?? null;
+  }
+  async putActivity(rows: Activity[]) {
+    this.activity.push(...rows.map(clone));
+  }
+  async listActivity(entityId: Id, limit: number) {
+    return this.activity.filter((a) => a.entityId === entityId).sort((a, b) => b.at - a.at).slice(0, limit);
+  }
+  async putBackup(meta: BackupMeta, json: string) {
+    this.backups.set(meta.id, { meta: clone(meta), json });
+  }
+  async listBackups() {
+    return [...this.backups.values()].map((b) => b.meta).sort((a, b) => b.createdAt - a.createdAt);
+  }
+  async readBackup(id: Id) {
+    return this.backups.get(id)?.json ?? null;
+  }
+  async deleteBackup(id: Id) {
+    this.backups.delete(id);
   }
 }

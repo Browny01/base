@@ -7,6 +7,11 @@
 - **Tauri capabilities:** `core:default` only. No filesystem, shell or HTTP plugins. Storage is reachable only through Base's own commands.
 - **SQL:** table names checked against an allowlist; all values bound as parameters (`src-tauri/src/db.rs`, tested).
 - **User content** is rendered as text by React (no `dangerouslySetInnerHTML`).
+- **Attachments** are stored by SHA-256 id; the desktop validates ids as 64 hex chars. Images render from `blob:` URLs, never remote URLs.
+- **Backup files** (desktop) are written to `<app data>/backups/<id>.json` via temp-file + rename; ids are restricted to `[A-Za-z0-9]` before touching the filesystem.
+- **Imported backups** are parsed as JSON data only, assigned fresh ids and a new workspace; nothing in a file can overwrite existing records.
+- **Editor links** open only on ⌘/Ctrl-click, in a new window with `noopener,noreferrer`.
+- **Single instance:** a second launch only forwards `--capture`; no other arguments are acted on.
 - **Data at rest** is **not encrypted** — it relies on OS account and disk encryption. Base makes no encryption claims.
 - **Secrets:** none exist yet. `.env*` is git-ignored.
 

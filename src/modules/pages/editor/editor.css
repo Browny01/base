@@ -1,0 +1,273 @@
+/* Block editor. Craft-influenced reading rhythm on Base tokens. */
+
+.doc-editor { position: relative; }
+
+.doc-prose {
+  min-height: 40vh;
+  font-size: var(--text-doc-body);
+  line-height: var(--leading-doc);
+  color: var(--fg);
+  outline: none;
+  overflow-wrap: break-word;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+.doc-prose:focus-visible { box-shadow: none; }
+.doc-prose > * + * { margin-top: 0.35em; }
+
+.doc-prose p { margin: 0; }
+.doc-prose h1, .doc-prose h2, .doc-prose h3 {
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+  margin: 1.4em 0 0.35em;
+}
+.doc-prose h1 { font-size: 1.6em; letter-spacing: var(--tracking-title); }
+.doc-prose h2 { font-size: 1.3em; }
+.doc-prose h3 { font-size: 1.1em; }
+.doc-prose > :first-child { margin-top: 0; }
+
+.doc-prose strong { font-weight: var(--weight-semibold); }
+.doc-prose a { color: var(--fg-accent); text-decoration: underline; text-decoration-color: color-mix(in oklab, var(--accent) 40%, transparent); text-underline-offset: 2px; cursor: pointer; }
+.doc-prose code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  padding: 0.12em 0.35em;
+  border-radius: var(--radius-xs);
+  background: var(--bg-muted);
+  color: var(--fg);
+}
+
+.doc-prose ul, .doc-prose ol { padding-left: 1.5em; margin: 0.2em 0; }
+.doc-prose ul { list-style: disc; }
+.doc-prose ol { list-style: decimal; }
+.doc-prose li > p { margin: 0; }
+.doc-prose li::marker { color: var(--fg-muted); }
+
+/* Checklists */
+.doc-prose ul[data-type="taskList"] { list-style: none; padding-left: 0.1em; }
+.doc-prose ul[data-type="taskList"] li { display: flex; align-items: flex-start; gap: 0.55em; }
+.doc-prose ul[data-type="taskList"] li > label { flex-shrink: 0; margin-top: 0.32em; user-select: none; }
+.doc-prose ul[data-type="taskList"] li > div { flex: 1; min-width: 0; }
+.doc-prose ul[data-type="taskList"] li[data-checked="true"] > div { color: var(--fg-muted); text-decoration: line-through; text-decoration-color: var(--fg-faint); }
+.doc-prose ul[data-type="taskList"] input[type="checkbox"] {
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  border-radius: var(--radius-xs);
+  border: 1.5px solid var(--fg-faint);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color var(--dur-check) var(--ease-out), border-color var(--dur-hover) var(--ease-standard);
+}
+.doc-prose ul[data-type="taskList"] input[type="checkbox"]:hover { border-color: var(--fg-muted); }
+.doc-prose ul[data-type="taskList"] input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+.doc-prose ul[data-type="taskList"] input[type="checkbox"]:checked::after {
+  content: "";
+  width: 8px;
+  height: 4px;
+  border-left: 2px solid #fff;
+  border-bottom: 2px solid #fff;
+  transform: translateY(-1px) rotate(-45deg);
+}
+
+.doc-prose blockquote {
+  margin: 0.5em 0;
+  padding-left: 1em;
+  border-left: 3px solid var(--border-strong);
+  color: var(--fg-secondary);
+}
+
+.doc-prose pre {
+  margin: 0.6em 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.84em;
+  line-height: 1.6;
+  overflow-x: auto;
+  white-space: pre;
+}
+.doc-prose pre code { background: none; padding: 0; font-size: inherit; }
+
+.doc-prose hr { border: 0; border-top: 1px solid var(--border); margin: 1.2em 0; }
+
+/* Callout */
+.doc-prose .callout {
+  position: relative;
+  margin: 0.6em 0;
+  padding: var(--space-3) var(--space-4) var(--space-3) calc(var(--space-4) + 22px);
+  border-radius: var(--radius-md);
+  background: color-mix(in oklab, var(--accent) 8%, var(--bg-content));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 16%, transparent);
+}
+.doc-prose .callout::before {
+  content: "i";
+  position: absolute;
+  left: var(--space-3);
+  top: calc(var(--space-3) + 0.28em);
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font: italic var(--weight-bold) 10.5px/1 Georgia, serif;
+  color: var(--fg-on-accent);
+  background: var(--accent);
+}
+.doc-prose .callout[data-tone="warning"] { background: color-mix(in oklab, var(--warning) 10%, var(--bg-content)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--warning) 22%, transparent); }
+.doc-prose .callout[data-tone="warning"]::before { content: "!"; font-style: normal; background: var(--warning); }
+
+/* Toggle (details) */
+.doc-prose .toggle { display: flex; gap: 0.25em; margin: 0.2em 0; }
+.doc-prose .toggle > button {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  margin-top: 0.2em;
+  margin-left: -4px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+.doc-prose .toggle > button:hover { background: var(--bg-hover); color: var(--fg); }
+.doc-prose .toggle > button::before {
+  content: "";
+  width: 0;
+  height: 0;
+  border-left: 5px solid currentColor;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  transition: transform var(--dur-menu) var(--ease-out);
+}
+.doc-prose .toggle.is-open > button::before { transform: rotate(90deg); }
+.doc-prose .toggle > div { flex: 1; min-width: 0; }
+.doc-prose .toggle summary { list-style: none; font-weight: var(--weight-medium); }
+.doc-prose .toggle summary::-webkit-details-marker { display: none; }
+.doc-prose .toggle [data-type="detailsContent"] { margin-top: 0.2em; }
+.doc-prose .toggle:not(.is-open) [data-type="detailsContent"] { display: none; }
+
+/* Tables */
+.doc-prose .tableWrapper { margin: 0.8em 0; overflow-x: auto; }
+.doc-prose table { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: 0.92em; }
+.doc-prose th, .doc-prose td {
+  border: 1px solid var(--border);
+  padding: var(--space-1-5) var(--space-2-5);
+  vertical-align: top;
+  text-align: left;
+  min-width: 80px;
+  position: relative;
+}
+.doc-prose th { background: var(--bg-subtle); font-weight: var(--weight-semibold); }
+.doc-prose .selectedCell::after { content: ""; position: absolute; inset: 0; background: var(--bg-selected); pointer-events: none; }
+
+/* Images */
+.doc-image { margin: 0.8em 0; border-radius: var(--radius-md); }
+.doc-image img { max-width: 100%; height: auto; border-radius: var(--radius-md); display: block; }
+.doc-image[data-selected] img { box-shadow: 0 0 0 2px var(--accent); }
+.doc-image-missing { padding: var(--space-6); text-align: center; color: var(--fg-muted); font-size: var(--text-sm); background: var(--bg-subtle); border-radius: var(--radius-md); }
+
+/* Wiki links */
+.wikilink {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  padding: 0 4px 0 3px;
+  border-radius: var(--radius-sm);
+  color: var(--fg);
+  font-weight: var(--weight-medium);
+  background: var(--bg-subtle);
+  box-shadow: inset 0 -1.5px 0 color-mix(in oklab, var(--accent) 45%, transparent);
+  cursor: pointer;
+  transition: background-color var(--dur-hover) var(--ease-standard);
+  white-space: nowrap;
+}
+.wikilink svg { align-self: center; color: var(--fg-muted); }
+.wikilink:hover { background: var(--bg-selected); }
+.wikilink[data-missing] { color: var(--fg-muted); text-decoration: line-through; box-shadow: none; cursor: default; }
+.ProseMirror-selectednode.wikilink, .ProseMirror-selectednode > .wikilink { box-shadow: 0 0 0 2px var(--accent); }
+
+/* Node selection, gap cursor, placeholder */
+.doc-prose .ProseMirror-selectednode:not(.wikilink):not(.doc-image) { outline: none; background: var(--bg-selected); border-radius: var(--radius-sm); }
+.doc-prose p.is-empty::before, .doc-prose h1.is-empty::before, .doc-prose h2.is-empty::before, .doc-prose h3.is-empty::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: var(--fg-faint);
+}
+/* Only show the hint on the line being edited, plus an empty document. */
+.doc-prose:not(:focus) p.is-empty:not(:only-child)::before { content: none; }
+.doc-prose:focus p.is-empty:not(.is-editor-empty):not(:has(+ *))::before { content: attr(data-placeholder); }
+.doc-prose .ProseMirror-gapcursor::after { border-top-color: var(--fg); }
+
+/* Drag handle */
+.block-handle {
+  position: absolute;
+  left: -56px;
+  display: flex;
+  gap: 0;
+  opacity: 0.0;
+  animation: handle-in var(--dur-hover) var(--ease-out) forwards;
+  z-index: var(--z-sticky);
+}
+@keyframes handle-in { to { opacity: 1; } }
+.block-handle-btn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  color: var(--fg-faint);
+  cursor: grab;
+}
+.block-handle-btn:first-child { cursor: pointer; }
+.block-handle-btn:hover { background: var(--bg-hover); color: var(--fg-muted); }
+
+/* Formatting menu */
+.fmt-menu {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 3px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-overlay);
+  box-shadow: var(--shadow-lg);
+  z-index: var(--z-popover);
+  animation: menu-in var(--dur-menu) var(--ease-out);
+}
+.fmt-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  color: var(--fg-secondary);
+}
+.fmt-btn:hover { background: var(--bg-hover); color: var(--fg); }
+.fmt-btn[aria-pressed="true"] { color: var(--fg-accent); background: var(--accent-subtle); }
+.fmt-sep { width: 1px; height: 16px; margin: 0 3px; background: var(--border); }
+.fmt-link input { width: 240px; height: 28px; padding: 0 var(--space-2); font-size: var(--text-sm); }
+
+/* Suggestion popup */
+.suggest { max-height: 340px; overflow-y: auto; width: 280px; z-index: var(--z-popover); }
+.suggest .menu-item { height: 32px; }
+.suggest-icon {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.suggest-icon svg { width: 13px; height: 13px; }
+
+@media (max-width: 760px) { .block-handle { display: none; } }

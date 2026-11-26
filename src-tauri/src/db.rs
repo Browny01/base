@@ -9,7 +9,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
 use std::path::Path;
 
-const TABLES: &[&str] = &["tasks", "pages", "captures"];
+const TABLES: &[&str] = &["tasks", "pages", "captures", "relations", "tags"];
 
 /// Ordered, append-only migrations. Index + 1 is the schema version.
 const MIGRATIONS: &[&str] = &[
@@ -43,6 +43,41 @@ const MIGRATIONS: &[&str] = &[
         data TEXT NOT NULL
      );
      CREATE INDEX captures_workspace ON captures(workspace_id);",
+    // v2: relations, tags, attachments, activity, backup index
+    "CREATE TABLE relations (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX relations_workspace ON relations(workspace_id);
+     CREATE TABLE tags (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX tags_workspace ON tags(workspace_id);
+     CREATE TABLE attachments (
+        id TEXT PRIMARY KEY,
+        mime TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        data BLOB NOT NULL
+     );
+     CREATE TABLE activity (
+        id TEXT PRIMARY KEY,
+        entity_id TEXT NOT NULL,
+        at INTEGER NOT NULL,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX activity_entity ON activity(entity_id, at);
+     CREATE TABLE backups (
+        id TEXT PRIMARY KEY,
+        created_at INTEGER NOT NULL,
+        meta TEXT NOT NULL
+     );",
 ];
 
 pub struct Db {
@@ -174,6 +209,82 @@ impl Db {
     }
 }
 
+impl Db {
+    pub fn put_attachment(&mut self, id: &str, mime: &str, data: &[u8]) -> Result<(), String> {
+        if id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("attachment id must be a SHA-256 hex digest".into());
+        }
+        self.conn
+            .execute(
+                "INSERT OR IGNORE INTO attachments (id, mime, created_at, data) VALUES (?1, ?2, strftime('%s','now') * 1000, ?3)",
+                params![id, mime, data],
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn get_attachment(&self, id: &str) -> Result<Option<(String, Vec<u8>)>, String> {
+        self.conn
+            .query_row("SELECT mime, data FROM attachments WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn put_activity(&mut self, rows: &[Value]) -> Result<(), String> {
+        let tx = self.conn.transaction().map_err(|e| e.to_string())?;
+        {
+            let mut stmt = tx
+                .prepare_cached("INSERT OR REPLACE INTO activity (id, entity_id, at, data) VALUES (?1, ?2, ?3, ?4)")
+                .map_err(|e| e.to_string())?;
+            for r in rows {
+                stmt.execute(params![str_field(r, "id")?, str_field(r, "entityId")?, r.get("at").and_then(Value::as_i64).unwrap_or(0), r.to_string()])
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        tx.commit().map_err(|e| e.to_string())
+    }
+
+    pub fn list_activity(&self, entity_id: &str, limit: i64) -> Result<Vec<Value>, String> {
+        let mut stmt = self
+            .conn
+            .prepare_cached("SELECT data FROM activity WHERE entity_id = ?1 ORDER BY at DESC LIMIT ?2")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt.query_map(params![entity_id, limit], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?;
+        rows.map(|r| r.map_err(|e| e.to_string()).and_then(|s| serde_json::from_str(&s).map_err(|e| e.to_string())))
+            .collect()
+    }
+
+    pub fn put_backup_meta(&mut self, meta: &Value) -> Result<(), String> {
+        self.conn
+            .execute(
+                "INSERT OR REPLACE INTO backups (id, created_at, meta) VALUES (?1, ?2, ?3)",
+                params![str_field(meta, "id")?, meta.get("createdAt").and_then(Value::as_i64).unwrap_or(0), meta.to_string()],
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn list_backup_meta(&self) -> Result<Vec<Value>, String> {
+        let mut stmt = self.conn.prepare_cached("SELECT meta FROM backups ORDER BY created_at DESC").map_err(|e| e.to_string())?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?;
+        rows.map(|r| r.map_err(|e| e.to_string()).and_then(|s| serde_json::from_str(&s).map_err(|e| e.to_string())))
+            .collect()
+    }
+
+    pub fn delete_backup_meta(&mut self, id: &str) -> Result<(), String> {
+        self.conn.execute("DELETE FROM backups WHERE id = ?1", [id]).map(|_| ()).map_err(|e| e.to_string())
+    }
+}
+
+/// Backup ids become file names: allow only the characters newId() produces.
+pub fn safe_id(id: &str) -> Result<&str, String> {
+    if !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        Ok(id)
+    } else {
+        Err("invalid id".into())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -195,6 +306,23 @@ mod tests {
         assert_eq!(db.list("tasks", "w1").unwrap().iter().find(|v| v["id"] == "a").unwrap()["title"], "renamed");
         db.delete_many("tasks", &["a".into()]).unwrap();
         assert_eq!(db.count("tasks", "w1").unwrap(), 1);
+    }
+
+    #[test]
+    fn stores_attachments_activity_and_backup_meta() {
+        let mut db = Db::open_in_memory().unwrap();
+        let id = "a".repeat(64);
+        db.put_attachment(&id, "image/png", &[1, 2, 3]).unwrap();
+        db.put_attachment(&id, "image/png", &[9]).unwrap(); // content-addressed: first write wins
+        assert_eq!(db.get_attachment(&id).unwrap().unwrap().1, vec![1, 2, 3]);
+        assert!(db.put_attachment("../etc", "x", &[]).is_err());
+        db.put_activity(&[json!({"id": "1", "entityId": "p", "at": 1, "label": "Created"}), json!({"id": "2", "entityId": "p", "at": 2, "label": "Edit"})]).unwrap();
+        assert_eq!(db.list_activity("p", 10).unwrap()[0]["label"], "Edit");
+        db.put_backup_meta(&json!({"id": "b1", "createdAt": 5})).unwrap();
+        assert_eq!(db.list_backup_meta().unwrap().len(), 1);
+        db.delete_backup_meta("b1").unwrap();
+        assert!(db.list_backup_meta().unwrap().is_empty());
+        assert!(safe_id("abc123").is_ok() && safe_id("../x").is_err());
     }
 
     #[test]

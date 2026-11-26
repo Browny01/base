@@ -1,18 +1,27 @@
-import type { Id, TableMap, TableName, Workspace } from "@/domain/types";
-import { TABLES } from "@/domain/types";
+import type { Activity, BackupMeta, Id, TableMap, TableName, Workspace } from "@/domain/types";
 import type { StorageAdapter } from "./adapter";
 
 const DB_NAME = "base";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
-/** Incremental migrations, keyed by the version they upgrade *to*. */
+const entityStore = (db: IDBDatabase, name: string) => {
+  const store = db.createObjectStore(name, { keyPath: "id" });
+  store.createIndex("workspaceId", "workspaceId", { unique: false });
+};
+
+/** Incremental migrations, keyed by the version they upgrade *to*. Never edit a shipped one. */
 const MIGRATIONS: Record<number, (db: IDBDatabase) => void> = {
   1: (db) => {
     db.createObjectStore("workspaces", { keyPath: "id" });
-    for (const t of TABLES) {
-      const store = db.createObjectStore(t, { keyPath: "id" });
-      store.createIndex("workspaceId", "workspaceId", { unique: false });
-    }
+    for (const t of ["tasks", "pages", "captures"]) entityStore(db, t);
+  },
+  2: (db) => {
+    entityStore(db, "relations");
+    entityStore(db, "tags");
+    db.createObjectStore("attachments", { keyPath: "id" });
+    db.createObjectStore("activity", { keyPath: "id" }).createIndex("entityId", "entityId", { unique: false });
+    db.createObjectStore("backups", { keyPath: "id" });
+    db.createObjectStore("backupData");
   },
 };
 
@@ -43,7 +52,11 @@ export class IndexedDbAdapter implements StorageAdapter {
         const db = open.result;
         for (let v = e.oldVersion + 1; v <= DB_VERSION; v++) MIGRATIONS[v]?.(db);
       };
-      open.onsuccess = () => resolve(open.result);
+      open.onsuccess = () => {
+        // Another tab upgrading the schema: close so it isn't blocked.
+        open.result.onversionchange = () => open.result.close();
+        resolve(open.result);
+      };
       open.onerror = () => reject(open.error);
       open.onblocked = () => reject(new Error("Base is open in another tab with an older version."));
     });
@@ -92,5 +105,55 @@ export class IndexedDbAdapter implements StorageAdapter {
   async count(table: TableName, workspaceId: Id) {
     const tx = this.conn.transaction(table, "readonly");
     return req(tx.objectStore(table).index("workspaceId").count(IDBKeyRange.only(workspaceId)));
+  }
+
+  async putAttachment(id: Id, bytes: Uint8Array, mime: string) {
+    const tx = this.conn.transaction("attachments", "readwrite");
+    tx.objectStore("attachments").put({ id, bytes, mime, createdAt: Date.now() });
+    await done(tx);
+  }
+
+  async getAttachment(id: Id) {
+    const tx = this.conn.transaction("attachments", "readonly");
+    const row = (await req(tx.objectStore("attachments").get(id))) as { bytes: Uint8Array; mime: string } | undefined;
+    return row ? { bytes: row.bytes, mime: row.mime } : null;
+  }
+
+  async putActivity(rows: Activity[]) {
+    if (!rows.length) return;
+    const tx = this.conn.transaction("activity", "readwrite");
+    for (const r of rows) tx.objectStore("activity").put(r);
+    await done(tx);
+  }
+
+  async listActivity(entityId: Id, limit: number) {
+    const tx = this.conn.transaction("activity", "readonly");
+    const rows = (await req(tx.objectStore("activity").index("entityId").getAll(IDBKeyRange.only(entityId)))) as Activity[];
+    return rows.sort((a, b) => b.at - a.at).slice(0, limit);
+  }
+
+  async putBackup(meta: BackupMeta, json: string) {
+    const tx = this.conn.transaction(["backups", "backupData"], "readwrite");
+    tx.objectStore("backups").put(meta);
+    tx.objectStore("backupData").put(json, meta.id);
+    await done(tx);
+  }
+
+  async listBackups() {
+    const tx = this.conn.transaction("backups", "readonly");
+    const rows = (await req(tx.objectStore("backups").getAll())) as BackupMeta[];
+    return rows.sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  async readBackup(id: Id) {
+    const tx = this.conn.transaction("backupData", "readonly");
+    return ((await req(tx.objectStore("backupData").get(id))) as string | undefined) ?? null;
+  }
+
+  async deleteBackup(id: Id) {
+    const tx = this.conn.transaction(["backups", "backupData"], "readwrite");
+    tx.objectStore("backups").delete(id);
+    tx.objectStore("backupData").delete(id);
+    await done(tx);
   }
 }

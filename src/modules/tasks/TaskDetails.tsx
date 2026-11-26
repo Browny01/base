@@ -5,6 +5,7 @@ import { patchRecord, toggleTaskDone, useData } from "@/data/store";
 import { formatRelativeTime } from "@/domain/dates";
 import { PRIORITY_LABEL, STATUS_LABEL, type Id, type Priority, type TaskStatus } from "@/domain/types";
 import { STATUS_ICON, setPriority, setStatus } from "./taskActions";
+import { ActivityList } from "@/app/shell/ActivityList";
 
 /** Inspector panel for a task. Edits commit on blur so each is one undo step. */
 export function TaskDetails({ id }: { id: Id }) {
@@ -101,10 +102,12 @@ export function TaskDetails({ id }: { id: Id }) {
         />
       </div>
       <div className="inspector-section">
-        <div className="inspector-label">Activity</div>
         <div className="prop-row"><span>Created</span><span>{formatRelativeTime(task.createdAt)}</span></div>
-        <div className="prop-row"><span>Updated</span><span>{formatRelativeTime(task.updatedAt)}</span></div>
         {task.completedAt && <div className="prop-row"><span>Completed</span><span>{formatRelativeTime(task.completedAt)}</span></div>}
+      </div>
+      <div className="inspector-section">
+        <div className="inspector-label">History</div>
+        <ActivityList entityId={id} updatedAt={task.updatedAt} />
       </div>
     </>
   );

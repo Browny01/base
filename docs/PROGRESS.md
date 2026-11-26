@@ -1,5 +1,31 @@
 # Progress
 
+## 2026-11-26 — Phase 2: documents and knowledge
+
+**Works now:**
+
+- **Block editor** (TipTap 3): headings, bulleted/numbered lists, checklists, toggles, callouts, quotes, code blocks, tables, dividers, images. Markdown shortcuts (`#`, `-`, `1.`, `[]`, `>`, ```` ``` ````, `---`). `/` menu with fuzzy filtering. Bubble menu for bold/italic/strike/code/link. Hover gutter: `+` adds a block, grip drags it. Autosave 400 ms + flush on blur/hide/unload/unmount. Phase 1 plain-text pages convert on open.
+- **Links:** `[[` or `@` opens a page picker (or creates the page). Links show the target's live title, open on click (⌘/Ctrl-click → new tab), and show as struck-through if the target is deleted.
+- **Inspector for pages:** outline (click to scroll), backlinks, unlinked mentions, history.
+- **Tags:** add under the page title, sidebar Tags section, tag view, palette search for tags.
+- **Search:** palette searches page *content* offline via a Web Worker index, with snippets.
+- **Trash:** delete moves a page and its subpages to Trash; restore brings the subtree back (lifting to top level if the parent is still deleted); permanent delete with confirmation; Empty trash.
+- **Backups:** automatic daily snapshot of all workspaces (last 10 kept), Back up now, restore or import a file as *new* workspaces with remapped ids (never overwrites). Desktop stores backup files in `<app data>/backups/`.
+- **History:** creation and edits logged per task/page (typing coalesced to one entry per 10 min).
+- **Desktop:** SQLite schema v2 (relations, tags, attachments, activity, backup index); `base --capture` opens capture in the running app; global shortcut registered where the OS allows.
+- **Resilience:** a crashing view shows an inline error with "Try again" instead of blanking the app.
+
+**Verified:** typecheck clean; 42 unit tests; 15 Playwright e2e tests (blocks persist across reload, backlinks, trash restore/purge, full-text search, tags, backup→restore); 4 Rust tests; desktop launched against the Phase 1 database and migrated v1→v2, wrote its first automatic backup, and a second `base --capture` handed off and exited in 144 ms. Editor screenshots inspected in light and dark.
+
+**Not verified / limitations:**
+
+- The capture dialog opening from `base --capture` on desktop was not visually confirmed (no screen access); the event path is the same one the web build uses.
+- The global shortcut registers without error on Linux, but Wayland compositors generally don't deliver app-registered global keys. On Hyprland bind it yourself: `bind = SUPER SHIFT, SPACE, exec, base --capture`.
+- Export/backup JSON excludes image bytes (attachments are content-addressed in local storage). Restores on the same device keep images; moving to another device loses them until attachment export lands.
+- No table row/column controls beyond keyboard (Tab adds a row at the end).
+- Page typing isn't in the app-level undo stack (editor-native undo handles it).
+- Editor chunk is 168 KB gzip, loaded on first page open.
+
 ## 2026-11-26 — Phase 0 + Phase 1 foundation
 
 **Works now (web and desktop builds):**
