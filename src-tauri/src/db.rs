@@ -11,7 +11,7 @@ use std::path::Path;
 
 const TABLES: &[&str] = &[
     "tasks", "pages", "captures", "relations", "tags", "projects", "milestones", "events", "timeEntries", "syncedBlocks",
-    "areas", "calendars", "goals", "habits", "habitLogs", "routines",
+    "areas", "calendars", "goals", "habits", "habitLogs", "routines", "collections", "dbRecords",
 ];
 
 /// Ordered, append-only migrations. Index + 1 is the schema version.
@@ -184,6 +184,23 @@ const MIGRATIONS: &[&str] = &[
         data TEXT NOT NULL
      );
      CREATE INDEX routines_workspace ON routines(workspace_id);",
+    // v7: custom databases
+    "CREATE TABLE collections (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX collections_workspace ON collections(workspace_id);
+     CREATE TABLE dbRecords (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX dbRecords_workspace ON dbRecords(workspace_id);",
 ];
 
 pub struct Db {
@@ -468,7 +485,7 @@ mod tests {
     #[test]
     fn v3_tables_and_page_versions() {
         let mut db = Db::open_in_memory().unwrap();
-        for t in ["projects", "milestones", "events", "timeEntries", "syncedBlocks", "areas", "calendars", "goals", "habits", "habitLogs", "routines"] {
+        for t in ["projects", "milestones", "events", "timeEntries", "syncedBlocks", "areas", "calendars", "goals", "habits", "habitLogs", "routines", "collections", "dbRecords"] {
             db.put_many(t, &[task(&format!("{t}1"), "w")]).unwrap();
             assert_eq!(db.count(t, "w").unwrap(), 1, "{t}");
         }

@@ -102,10 +102,10 @@ Specialised tables, shared conventions — not one generic table (spec §12).
 | HabitLog | habitId, date, value | 4 |
 | Routine | id, name, steps (ordered habit/task refs) | 4 |
 | JournalEntry | id, date, kind (daily/weekly/…), pageId, mood, energy | 4 |
-| Collection (database) | id, name, schema: Property[] | 5 |
-| Property | id, collectionId, type (text…formula), config JSON | 5 |
-| Record | id, collectionId, values JSON (by property id) | 5 |
-| View | id, collectionId, type (table/board/…), filters, sorts, groupBy, layout | 5 |
+| Collection (database) ✓ | id, name, description, color, properties: PropertyDef[], views: ViewDef[], templates, layout {order, hidden} | 5 |
+| PropertyDef (on collection) ✓ | id, name, type (21 types), options (select/status with group), currency/decimals/format, max, includeTime, relation {target, reversePropId, limit}, rollup {relationPropId, targetPropId, fn}, formula | 5 |
+| DbRecord ✓ | id, collectionId, values JSON (by property id; relation = id[], currency = minor units, date = `YYYY-MM-DD[THH:mm]`, range = {start,end}), pageId (body, lazy), sortKey | 5 |
+| ViewDef (on collection) ✓ | id, name, type (table/board/list/gallery/calendar/timeline/chart/tree), filters + mode, sorts, groupBy, visible, widths, aggregates, formats, date/end/cover/parent props, chart | 5 |
 | Skill / Interest / Resource | … | 6 |
 | Person / Organisation | … | 6 |
 | Account / Transaction | amount as **integer minor units + currency code** (exact decimal) | 6 |
@@ -125,4 +125,4 @@ Append-only `activity`, written by `commit()`: one row per changed task/page per
 
 ### Schema versions
 
-v6 adds goals, habits, habitLogs and routines; v5 adds areas and calendars. v3 adds projects, milestones, events, timeEntries, syncedBlocks and page versions; v4 adds the workspace snapshot cache. IndexedDB v2 and SQLite `user_version` 2 add relations, tags, attachments, activity and the backup index. Both migrate forward in place; v1 data is untouched.
+v7 adds collections and dbRecords; v6 adds goals, habits, habitLogs and routines; v5 adds areas and calendars. v3 adds projects, milestones, events, timeEntries, syncedBlocks and page versions; v4 adds the workspace snapshot cache. IndexedDB v2 and SQLite `user_version` 2 add relations, tags, attachments, activity and the backup index. Both migrate forward in place; v1 data is untouched.

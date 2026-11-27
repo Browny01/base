@@ -1,9 +1,10 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as RDialog from "@radix-ui/react-dialog";
-import { CircleCheck, Clock, CornerDownLeft, FileSearch, FileText, FolderKanban, Hash, Repeat, Search, Target, Trash2 } from "lucide-react";
+import { CircleCheck, Clock, CornerDownLeft, Database, FileSearch, FileText, FolderKanban, Hash, Repeat, Rows3, Search, Target, Trash2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useUi, navigate, openTab } from "@/state/ui";
-import { useData } from "@/data/store";
+import { collectionIndex, useData } from "@/data/store";
+import { titleProp } from "@/domain/database";
 import { fuzzyMatch } from "@/domain/fuzzy";
 import { searchContent } from "@/data/search";
 import type { SearchHit } from "@/domain/search";
@@ -29,7 +30,7 @@ interface Item {
   score?: number;
 }
 
-const GROUP_ORDER = ["Recent", "Navigate", "Create", "Projects", "Goals", "Habits", "Pages", "Content", "Tags", "Tasks", "Layout", "Appearance", "Data", "General"];
+const GROUP_ORDER = ["Recent", "Navigate", "Create", "Projects", "Goals", "Habits", "Databases", "Pages", "Records", "Content", "Tags", "Tasks", "Layout", "Appearance", "Data", "General"];
 const PER_GROUP = 8;
 
 function Highlight({ text, indices }: { text: string; indices?: number[] }): ReactNode {
@@ -132,7 +133,7 @@ function PaletteBody({ mode, onClose }: { mode: "all" | "goto"; onClose: () => v
     // worker-backed index (see docs/PERFORMANCE.md).
     let pageHits = 0;
     for (const p of tables.pages.values()) {
-      if (p.deletedAt || p.private) continue;
+      if (p.deletedAt || p.private || p.recordId) continue;
       const title = pageTitle(p.title);
       let m = fuzzyMatch(q, title);
       // Aliases match too; highlight only applies to the title.
@@ -159,6 +160,27 @@ function PaletteBody({ mode, onClose }: { mode: "all" | "goto"; onClose: () => v
       if (h.deletedAt) continue;
       const m = fuzzyMatch(q, h.name);
       if (m) out.push({ id: `habit:${h.id}`, label: h.name, group: "Habits", icon: Repeat, route: { kind: "habit", id: h.id }, score: m.score + 40, indices: m.indices });
+    }
+    for (const c of tables.collections.values()) {
+      if (c.deletedAt) continue;
+      const m = fuzzyMatch(q, c.name);
+      if (m) out.push({ id: `collection:${c.id}`, label: c.name, group: "Databases", icon: Database, route: { kind: "database", id: c.id }, score: m.score + 45, indices: m.indices });
+    }
+    // Record titles: one pass over the cached per-database index, capped like pages.
+    let recordHits = 0;
+    outer: for (const [cid, recs] of collectionIndex()) {
+      const c = tables.collections.get(cid);
+      if (!c || c.deletedAt) continue;
+      const tp = titleProp(c);
+      for (const r of recs) {
+        const title = r.values[tp.id];
+        if (typeof title !== "string" || !title) continue;
+        const m = fuzzyMatch(q, title);
+        if (m) {
+          out.push({ id: `record:${r.id}`, label: title, sub: c.name, group: "Records", icon: Rows3, route: { kind: "record", id: r.id }, score: m.score - 2, indices: m.indices });
+          if (++recordHits > 200) break outer;
+        }
+      }
     }
     for (const tag of tables.tags.values()) {
       if (tag.deletedAt) continue;

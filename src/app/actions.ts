@@ -2,13 +2,13 @@ import type { LucideIcon } from "lucide-react";
 import {
   ArrowLeft, ArrowRight, Columns2, Download, FilePlus, Focus, Inbox, Keyboard, Moon, PanelLeft, PanelRight,
   Plus, Settings, Sun, SunMoon, Undo2, Redo2, X, Zap, Trash2, Archive, NotebookPen, Waypoints, CalendarDays, FolderKanban, FileStack, Timer,
-  Target, Repeat, ListChecks, BookOpenText,
+  Target, Repeat, ListChecks, BookOpenText, Database, Rows3,
 } from "lucide-react";
 import {
   focusedTab, currentRoute, goBack, goForward, navigate, openTab, setAppearance, toggleFocusMode,
   toggleInspector, toggleSidebar, toggleSplit, closeTab, useUi,
 } from "@/state/ui";
-import { createBackup, createPage, createPageFromTemplate, exportWorkspaceJson, redo, stopTimer, undo, useData } from "@/data/store";
+import { createBackup, createPage, createPageFromTemplate, createRecord, exportWorkspaceJson, redo, stopTimer, undo, useData } from "@/data/store";
 import { BUILTIN_TEMPLATES } from "@/domain/templates";
 import { toast } from "@/state/toasts";
 import type { Route } from "./routes";
@@ -138,6 +138,15 @@ export function getCommands(): Command[] {
     { id: "new-entry", label: "New journal entry", group: "Create", icon: BookOpenText, keywords: "diary write reflection", run: () => newEntry() },
     { id: "weekly-review", label: "Weekly review", group: "Create", icon: BookOpenText, keywords: "reflect retrospective week", run: () => openReview("weekly") },
     { id: "monthly-review", label: "Monthly review", group: "Create", icon: BookOpenText, keywords: "reflect retrospective month", run: () => openReview("monthly") },
+    { id: "databases", label: "Open databases", group: "Navigate", icon: Database, shortcut: "go-databases", keywords: "collections tables notion", run: () => navigate({ kind: "databases" }) },
+    { id: "new-database", label: "New database", group: "Create", icon: Database, keywords: "create collection table", run: () => {
+      navigate({ kind: "databases" });
+      requestAnimationFrame(() => window.dispatchEvent(new CustomEvent("base:new", { cancelable: true })));
+    } },
+    ...[...useData.getState().tables.collections.values()].filter((c) => !c.deletedAt).map((c) => ({
+      id: `new-record-${c.id}`, label: `New record in ${c.name}`, group: "Create" as const, icon: Rows3, keywords: "add row entry",
+      run: () => navigate({ kind: "record" as const, id: createRecord(c.id).id }),
+    })),
     { id: "stop-timer", label: "Stop timer", group: "General", icon: Timer, keywords: "time tracking", run: () => stopTimer() },
     { id: "trash", label: "Open trash", group: "Navigate", icon: Trash2, keywords: "deleted restore bin", run: () => navigate({ kind: "trash" }) },
     { id: "backup", label: "Back up now", group: "Data", icon: Archive, keywords: "snapshot save", run: () => void createBackup("manual").then(() => toast({ title: "Backup created", tone: "success" })) },

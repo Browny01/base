@@ -34,9 +34,11 @@ Goals: hierarchy (life vision → long-term → yearly → quarterly → monthly
 
 Not in Phase 4: goal-to-goal dependencies (goals link to projects, whose tasks already support dependencies), time-allocation vs intended priorities (Insights, Phase 6), encryption of private entries (needs a key-management design; see SECURITY.md), habit reminders while Base is closed (desktop tray covers it; browser needs a push server).
 
-## Phase 5 — Custom databases
+## Phase 5 — Custom databases ✓
 
-Collections with typed properties, relations, rollups, formulas (restricted expression engine), table/board/list/gallery/calendar/timeline/chart/tree views, saved views, CSV import/export.
+Databases (`g a`) with 21 property types: title, text, number, currency (integer minor units), date, date range, checkbox, select, multi-select, status (to-do / in progress / complete groups), rating, URL, email, person, files, relation, rollup, formula, progress, created time, edited time · Relations to other databases (two-way by default, optional one-item limit, self-relations) and to Base's own tasks, pages and projects · Rollups (count, unique, empty, sum, average, median, min, max, range, earliest/latest, checked, percentages) · Formulas in a restricted expression language with a live preview, reference and error messages · Eight views over the same records: table, board, list, gallery, calendar, timeline, chart (bar, line, donut), tree · Saved per view: filters (and/or, type-aware conditions incl. relative dates), multi-level sorts, grouping, visible properties and their order, column widths, footer calculations, conditional row colours, collapsed groups · Inline editing with spreadsheet keyboard (arrows, Tab, Enter, type-to-edit, copy/paste, delete to clear), bulk edit / duplicate / export / delete of selected rows, drag to reorder rows, columns, board cards and timeline bars · Record pages: properties (reorderable, hideable layout) plus a full block-editor body (links, backlinks, search, history) · Record templates · CSV import (new or existing database; types detected) and export (formula-injection safe) · Embedded and linked database views inside pages (`/database`, `/linked view`) · Starter databases (Reading list, Content calendar, Expenses) · Databases and records in the palette and trash.
+
+Not in Phase 5: people as real contacts (person values are names until People, Phase 6), formula functions over related records (use rollups), per-view sharing/permissions (single user).
 
 ## Phase 6 — Additional modules
 

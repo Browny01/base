@@ -65,6 +65,24 @@ Remaining over-target item: entering Anytime with 40k open tasks (~230 ms, sort 
 3. **Palette entity search is a linear scan.** Fine at 60k titles today (≈5–10 ms of compute). Replace with FTS5 (desktop) / worker index (web) in Phase 2 for full-text content search.
 4. Desktop (Tauri/WebKitGTK) numbers not yet recorded.
 
+## Phase 5 additions (2026-11-27, same machine, 100k database records)
+
+`tests/e2e/perf-db.spec.ts` generates a 100k-record database (Settings → Data → Developer) with currency, number, status, select, date, checkbox and a formula column; `tests/unit/perf-db.test.ts` times the query pipeline in Node.
+
+| Measurement | Result |
+|---|---|
+| Per-database record index rebuild (100k) | 10 ms |
+| Search 100k records (cold / cached text) | 77 ms / single-digit ms; 0.2–0.4 s end-to-end in the UI |
+| Filter (checkbox + status) | 16 ms |
+| Sort by formula (first / memoised) | ~200 / ~120 ms compute; 0.7 s end-to-end |
+| Group by status (board) | 14 ms compute; 0.2–0.4 s end-to-end |
+| Open the table from the list | ~0.4 s (1.2 s including `g a` navigation and chunk load) |
+| Scroll to the end | 0.15 s, 31 rows in the DOM |
+| Reload until the table shows 100k records | 1.4 s |
+| 50k-task suite reload (regression check) | 287 ms (282 ms in Phase 4) |
+
+Search reads a cached per-record text index (records are immutable objects, so a `WeakMap` per collection invalidates itself); numbers, dates and formulas are left out of search because formatting 100k of them per keystroke cost 4.3 s. Remaining over-target: sorting 100k records by a formula (~0.2 s of evaluation) and opening a 100k table (~0.4 s).
+
 ## Practices in place
 
 - Per-record subscriptions (rows) + per-table version counters (lists): an edit re-renders one row.

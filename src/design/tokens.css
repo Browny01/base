@@ -81,6 +81,12 @@
   --doc-max: 720px;
   --heat-cell: 12px;
   --habit-cell: 26px;
+  --db-row: 34px;
+  --db-board-col: 272px;
+  --db-gallery-card: 220px;
+  --db-cal-day: 112px;
+  --db-embed-max: 440px;
+  --db-tint: 9%;
 
   /* ---- Motion -------------------------------------------------------- */
   --dur-press: 80ms;

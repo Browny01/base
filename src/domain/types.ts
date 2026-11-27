@@ -102,6 +102,8 @@ export interface Page extends EntityBase {
   energy?: number | null;
   /** Hidden from search, the palette, recents and Home; previews blurred. Not encrypted. */
   private?: boolean;
+  /** Phase 5: this page is the body of a database record. */
+  recordId?: Id | null;
 }
 
 export type JournalKind =
@@ -125,7 +127,7 @@ export interface DocNode {
   marks?: Array<{ type: string; attrs?: Record<string, unknown> }>;
 }
 
-export type EntityType = "task" | "page" | "capture" | "tag" | "project" | "event" | "goal" | "habit" | "routine";
+export type EntityType = "task" | "page" | "capture" | "tag" | "project" | "event" | "goal" | "habit" | "routine" | "collection" | "record";
 /** link: wiki-link/mention · tag: entity tagged with a tag. */
 /** link: wiki-link · tag: tagged with · blocks: task `from` blocks task `to`. */
 export type RelationKind = "link" | "tag" | "blocks";
@@ -324,6 +326,129 @@ export interface Routine extends EntityBase {
   sortKey: number;
 }
 
+// ---------------------------------------------------------------------------
+// Phase 5: custom databases
+
+export type PropertyType =
+  | "title" | "text" | "number" | "currency" | "date" | "dateRange" | "checkbox" | "select" | "multiSelect" | "status"
+  | "rating" | "url" | "email" | "person" | "file" | "relation" | "rollup" | "formula" | "progress" | "createdTime" | "modifiedTime";
+
+export interface SelectOption {
+  id: Id;
+  name: string;
+  color: string;
+  /** Status options belong to a group. */
+  group?: "todo" | "doing" | "done";
+}
+
+/** Built-in tables a relation can point at, besides other collections. */
+export type BuiltinTarget = "tasks" | "pages" | "projects";
+
+export type RollupFn =
+  | "count" | "countValues" | "countUnique" | "empty" | "notEmpty" | "percentEmpty" | "percentNotEmpty"
+  | "sum" | "average" | "median" | "min" | "max" | "range" | "earliest" | "latest"
+  | "checked" | "unchecked" | "percentChecked" | "showOriginal";
+
+export interface PropertyDef {
+  id: Id;
+  name: string;
+  type: PropertyType;
+  description?: string;
+  /** select · multiSelect · status */
+  options?: SelectOption[];
+  /** number · currency · progress */
+  decimals?: number;
+  numberFormat?: "plain" | "percent";
+  /** currency: ISO 4217 code. Values are integers in minor units. */
+  currency?: string;
+  /** rating (default 5) · progress (default 100) */
+  max?: number;
+  /** date · dateRange */
+  includeTime?: boolean;
+  /** relation: a collection id or a built-in table. */
+  relation?: { target: Id | BuiltinTarget; reversePropId: Id | null; limit?: 1 | null };
+  rollup?: { relationPropId: Id; targetPropId: Id | null; fn: RollupFn };
+  formula?: string;
+}
+
+/** Stored values by property id. Computed types (formula, rollup, times) aren't stored. */
+export type RecordValues = Record<Id, unknown>;
+
+export type FilterOp =
+  | "is" | "isNot" | "contains" | "notContains" | "startsWith" | "endsWith"
+  | "eq" | "neq" | "gt" | "gte" | "lt" | "lte"
+  | "before" | "after" | "onOrBefore" | "onOrAfter" | "pastDays" | "nextDays" | "thisWeek" | "thisMonth"
+  | "isEmpty" | "isNotEmpty" | "checked" | "unchecked" | "hasAny" | "hasAll" | "hasNone";
+
+export interface FilterRule {
+  id: Id;
+  propId: Id;
+  op: FilterOp;
+  value?: unknown;
+}
+
+export type AggregateFn = Exclude<RollupFn, "showOriginal"> | "none";
+
+export type ViewType = "table" | "board" | "list" | "gallery" | "calendar" | "timeline" | "chart" | "tree";
+
+export interface ViewDef {
+  id: Id;
+  name: string;
+  type: ViewType;
+  filters: FilterRule[];
+  filterMode: "and" | "or";
+  sorts: Array<{ propId: Id; dir: "asc" | "desc" }>;
+  /** Table · list · board (board requires one). */
+  groupBy: Id | null;
+  /** Properties shown, in order. Missing properties are hidden. */
+  visible: Id[];
+  widths: Record<Id, number>;
+  /** Footer aggregations (table). */
+  aggregates: Record<Id, AggregateFn>;
+  /** Row colours when a rule matches; first match wins. */
+  formats: Array<{ id: Id; rule: FilterRule; color: string }>;
+  /** calendar · timeline */
+  datePropId?: Id | null;
+  /** timeline: end date (or use a date range for both). */
+  endPropId?: Id | null;
+  /** gallery: a file property used as the card cover. */
+  coverPropId?: Id | null;
+  /** tree: a relation to the same collection that points at the parent. */
+  parentPropId?: Id | null;
+  chart?: { kind: "bar" | "line" | "donut"; xPropId: Id | null; fn: "count" | "sum" | "average"; yPropId: Id | null };
+  collapsed?: string[];
+}
+
+export interface RecordTemplate {
+  id: Id;
+  name: string;
+  values: RecordValues;
+  doc: DocNode | null;
+}
+
+/** A custom database. Properties, views and templates live on the collection; records in their own table. */
+export interface Collection extends EntityBase {
+  name: string;
+  icon: string | null;
+  color: string;
+  description: string;
+  properties: PropertyDef[];
+  views: ViewDef[];
+  templates: RecordTemplate[];
+  /** Record page layout: property order and the ones tucked away under "More". */
+  layout: { order: Id[]; hidden: Id[] };
+  sortKey: number;
+  archivedAt: Timestamp | null;
+}
+
+export interface DbRecord extends EntityBase {
+  collectionId: Id;
+  values: RecordValues;
+  /** The record's body, created the first time someone writes in it. */
+  pageId: Id | null;
+  sortKey: number;
+}
+
 /** A block whose content lives here and appears in several pages. */
 export interface SyncedBlock extends EntityBase {
   doc: DocNode;
@@ -347,9 +472,11 @@ export interface TableMap {
   habits: Habit;
   habitLogs: HabitLog;
   routines: Routine;
+  collections: Collection;
+  dbRecords: DbRecord;
 }
 export type TableName = keyof TableMap;
-export const TABLES: TableName[] = ["tasks", "pages", "captures", "relations", "tags", "projects", "milestones", "events", "timeEntries", "syncedBlocks", "areas", "calendars", "goals", "habits", "habitLogs", "routines"];
+export const TABLES: TableName[] = ["tasks", "pages", "captures", "relations", "tags", "projects", "milestones", "events", "timeEntries", "syncedBlocks", "areas", "calendars", "goals", "habits", "habitLogs", "routines", "collections", "dbRecords"];
 
 /** Snapshot of a page, stored outside the live tables. */
 export interface PageVersion {

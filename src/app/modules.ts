@@ -42,7 +42,7 @@ export const MODULES: ModuleDef[] = [
   { id: "journal", label: "Journal", icon: BookOpenText, route: { kind: "journal" },
     description: "Daily entries and periodic reviews that surface what you actually did.",
     connects: ["Tasks", "Habits", "Goals"] },
-  { id: "databases", label: "Databases", icon: Database, route: { kind: "module", id: "databases" }, phase: 5,
+  { id: "databases", label: "Databases", icon: Database, route: { kind: "databases" },
     description: "Custom collections with properties, relations, rollups, formulas and saved views.",
     connects: ["Everything"] },
   { id: "learning", label: "Learning", icon: GraduationCap, route: { kind: "module", id: "learning" }, phase: 6,

@@ -3,7 +3,12 @@ import type {
   Activity, Area, BackupMeta, CalendarEvent, Capture, CaptureKind, DocNode, EntityType, ExternalCalendar, HomeWidget, Id, Milestone, Page,
   PageVersion, Project, Relation, SyncedBlock, Tag, Task, TableMap, TableName, TimeEntry, Workspace,
   Goal, Habit, HabitLog, JournalKind, Routine,
+  BuiltinTarget, Collection, DbRecord, PropertyDef, RecordValues, SelectOption, ViewDef,
 } from "@/domain/types";
+import {
+  convertValue, createResolver, isBuiltin, newProperty, newView, parseCsv, planCsvImport, PROPERTY_TYPES, recordTitle, titleProp,
+  type BuiltinRecord, type DbContext, type Resolver,
+} from "@/domain/database";
 import { goalProgress, type GoalContext } from "@/domain/goals";
 import { habitStats, nextTapValue, type HabitStats } from "@/domain/habits";
 import { journalTemplate, isReview, kindLabel, periodLabel, periodOf } from "@/domain/journal";
@@ -293,6 +298,7 @@ function notify(changes: Change[]) {
 
 const ENTITY_OF: Partial<Record<TableName, EntityType>> = {
   tasks: "task", pages: "page", projects: "project", events: "event", goals: "goal", habits: "habit", routines: "routine",
+  collections: "collection", dbRecords: "record",
 };
 /** Silent edits (typing) are logged at most once per entity per window. */
 const SILENT_WINDOW = 10 * 60_000;
@@ -653,6 +659,56 @@ export async function generateTestData(taskCount: number, pageCount: number) {
   await switchWorkspace(workspaceId, { fresh: true });
 }
 
+/** A "[test] Orders" database with `count` records and a formula, for performance testing. */
+export async function generateTestDatabase(count: number) {
+  if (!adapter) return;
+  const workspaceId = wsId();
+  const now = Date.now();
+  const title = newProperty("title", "Order");
+  const amount = newProperty("currency", "Amount", { currency: "USD", decimals: 2 });
+  const qty = newProperty("number", "Qty");
+  const stage = newProperty("status", "Stage");
+  const region = newProperty("select", "Region", { options: ["North", "South", "East", "West", "Online"].map((name, i) => ({ id: newId(now + i), name, color: ["#5e7cf0", "#2fa57a", "#d9822b", "#c2569b", "#7a68e0"][i]! })) });
+  const due = newProperty("date", "Due");
+  const paid = newProperty("checkbox", "Paid");
+  const total = newProperty("formula", "Total", { formula: 'prop("Amount") * prop("Qty")' });
+  const properties = [title, amount, qty, stage, region, due, paid, total];
+  const id = newId(now);
+  const draft = { id, properties } as Collection;
+  const collection: Collection = {
+    id, workspaceId, createdAt: now, updatedAt: now, deletedAt: null, name: "[test] Orders", icon: null, color: "#5e7cf0", description: "Generated for performance testing.",
+    properties,
+    views: [
+      { ...newView("table", draft, "All"), visible: properties.slice(1).map((p) => p.id), aggregates: { [amount.id]: "sum" } },
+      { ...newView("board", draft, "By stage"), groupBy: stage.id },
+    ],
+    templates: [], layout: { order: [], hidden: [] }, sortKey: now, archivedAt: null,
+  };
+  await adapter.putMany("collections", [collection]);
+  const t0 = today();
+  const CHUNK = 5000;
+  for (let start = 0; start < count; start += CHUNK) {
+    const batch: DbRecord[] = [];
+    for (let i = start; i < Math.min(count, start + CHUNK); i++) {
+      batch.push({
+        id: newId(now - i - 2_000_000), workspaceId, createdAt: now - i * 60_000, updatedAt: now - i * 60_000, deletedAt: null, collectionId: id, pageId: null, sortKey: i,
+        values: {
+          [title.id]: `Order ${String(i).padStart(6, "0")}`,
+          [amount.id]: ((i * 7919) % 50_000) + 99,
+          [qty.id]: (i % 9) + 1,
+          [stage.id]: stage.options![i % 3]!.id,
+          [region.id]: region.options![i % 5]!.id,
+          [due.id]: addDays(t0, (i % 120) - 60),
+          ...(i % 4 === 0 ? { [paid.id]: true } : {}),
+        },
+      });
+    }
+    await adapter.putMany("dbRecords", batch);
+  }
+  await switchWorkspace(workspaceId, { fresh: true });
+  return id;
+}
+
 export async function removeTestData() {
   if (!adapter) return;
   const { tables } = get();
@@ -660,6 +716,10 @@ export async function removeTestData() {
     const ids = [...tables[table].values()].filter((r) => r.title.startsWith("[test] ")).map((r) => r.id);
     for (let s = 0; s < ids.length; s += 5000) await adapter.deleteMany(table, ids.slice(s, s + 5000));
   }
+  const testCollections = new Set([...tables.collections.values()].filter((c) => c.name.startsWith("[test] ")).map((c) => c.id));
+  const recs = [...tables.dbRecords.values()].filter((r) => testCollections.has(r.collectionId)).map((r) => r.id);
+  for (let s = 0; s < recs.length; s += 5000) await adapter.deleteMany("dbRecords", recs.slice(s, s + 5000));
+  await adapter.deleteMany("collections", [...testCollections]);
   await switchWorkspace(wsId(), { fresh: true });
 }
 
@@ -758,7 +818,9 @@ export function deletePageTree(id: Id): number {
 // Trash
 
 /** Restores a record; for pages, also the subpages deleted with it. */
-export function restoreFromTrash(table: "pages" | "tasks", id: Id) {
+export type TrashTable = "pages" | "tasks" | "collections" | "dbRecords";
+
+export function restoreFromTrash(table: TrashTable, id: Id) {
   const rec = getRecord(table, id);
   if (!rec?.deletedAt) return;
   const ids = [id];
@@ -780,12 +842,20 @@ export function restoreFromTrash(table: "pages" | "tasks", id: Id) {
 }
 
 /** Permanently deletes records and every relation that touches them. Not undoable. */
-export function purge(items: Array<{ table: "pages" | "tasks"; id: Id }>) {
+export function purge(items: Array<{ table: TrashTable; id: Id }>) {
   const ids = new Set(items.map((i) => i.id));
   const changes: Change[] = [];
   for (const { table, id } of items) {
     const before = getRecord(table, id);
     if (before) changes.push({ table, before, after: null });
+    // A database takes its records (and their bodies) with it.
+    if (table === "collections") for (const r of get().tables.dbRecords.values()) if (r.collectionId === id) changes.push({ table: "dbRecords", before: r, after: null });
+  }
+  for (const ch of [...changes]) {
+    if (ch.table !== "dbRecords") continue;
+    const pid = (ch.before as DbRecord).pageId;
+    const page = pid ? getRecord("pages", pid) : undefined;
+    if (page) (changes.push({ table: "pages", before: page, after: null }), ids.add(page.id));
   }
   for (const r of get().tables.relations.values()) {
     if (ids.has(r.fromId) || ids.has(r.toId)) changes.push({ table: "relations", before: r, after: null });
@@ -797,7 +867,10 @@ export function trashItems() {
   const { tables } = get();
   const pages = [...tables.pages.values()].filter((p) => p.deletedAt);
   const tasks = [...tables.tasks.values()].filter((t) => t.deletedAt);
-  return { pages, tasks };
+  const collections = [...tables.collections.values()].filter((c) => c.deletedAt);
+  // Records deleted with their database are listed under it, not one by one.
+  const records = [...tables.dbRecords.values()].filter((r) => r.deletedAt && !tables.collections.get(r.collectionId)?.deletedAt);
+  return { pages, tasks, collections, records };
 }
 
 // ---------------------------------------------------------------------------
@@ -958,7 +1031,7 @@ export async function exportWorkspaceJson(): Promise<string> {
 /** Fields that hold ids of other records and must follow the remap on import. */
 const REF_FIELDS: Partial<Record<TableName, string[]>> = {
   tasks: ["parentId", "projectId", "milestoneId"],
-  pages: ["parentId", "projectId"],
+  pages: ["parentId", "projectId", "recordId"],
   projects: ["briefPageId", "areaId", "goalId"],
   milestones: ["projectId"],
   events: ["taskId", "calendarId", "seriesId"],
@@ -968,6 +1041,7 @@ const REF_FIELDS: Partial<Record<TableName, string[]>> = {
   goals: ["parentId"],
   habits: ["goalId"],
   habitLogs: ["habitId"],
+  dbRecords: ["collectionId", "pageId"],
 };
 
 /**
@@ -999,6 +1073,14 @@ export async function importBackupJson(json: string, label = "restored"): Promis
           if (typeof v === "string") out[f] = map.get(v) ?? v;
         }
         if ((t === "pages" || t === "syncedBlocks") && out.doc) out.doc = remapDocLinks(out.doc as DocNode, map);
+        // Relation values (record ids) and relation targets (collection ids) follow the remap too.
+        const remapIds = (v: unknown) => (Array.isArray(v) ? v.map((x) => (typeof x === "string" ? (map.get(x) ?? x) : x)) : v);
+        if (t === "dbRecords" && out.values) out.values = Object.fromEntries(Object.entries(out.values as RecordValues).map(([k, v]) => [k, remapIds(v)]));
+        if (t === "collections") {
+          const col = out as unknown as Collection;
+          out.properties = col.properties.map((p) => (p.relation && !isBuiltin(p.relation.target) ? { ...p, relation: { ...p.relation, target: map.get(p.relation.target) ?? p.relation.target } } : p));
+          out.templates = col.templates.map((tp) => ({ ...tp, values: Object.fromEntries(Object.entries(tp.values).map(([k, v]) => [k, remapIds(v)])) }));
+        }
         if (t === "routines" && Array.isArray(out.steps)) {
           out.steps = (out.steps as Routine["steps"]).map((st) => ({ ...st, habitId: st.habitId ? (map.get(st.habitId) ?? st.habitId) : null }));
         }
@@ -1845,3 +1927,399 @@ export function reviewSummary(from: string, to: string): ReviewSummary {
 
 /** Hidden from search, the palette, recents and Home. */
 export const isPrivatePage = (p: Page | undefined) => !!p?.private;
+
+// ---- Databases ---------------------------------------------------------------
+
+const COLLECTION_COLORS = ["#5e7cf0", "#2fa57a", "#d9822b", "#c2569b", "#7a68e0", "#3497b8", "#c9a227", "#d4504a"];
+
+export function createCollection(input: Partial<Collection> & { name: string }, opts: { label?: string } = {}): Collection {
+  const now = Date.now();
+  const id = input.id ?? newId(now);
+  const properties = input.properties ?? [newProperty("title", "Name")];
+  const draft = { id, properties } as Collection;
+  const c: Collection = {
+    ...base(now),
+    id,
+    icon: null,
+    color: COLLECTION_COLORS[get().tables.collections.size % COLLECTION_COLORS.length]!,
+    description: "",
+    templates: [],
+    layout: { order: [], hidden: [] },
+    sortKey: now,
+    archivedAt: null,
+    ...input,
+    properties,
+    views: input.views ?? [{ ...newView("table", draft, "All"), visible: properties.filter((p) => p.type !== "title").map((p) => p.id) }],
+    name: input.name.trim() || "Untitled database",
+  };
+  commit(opts.label ?? "Create database", [{ table: "collections", before: null, after: c }]);
+  return c;
+}
+
+export function updateCollection(id: Id, patch: Partial<Collection> | ((c: Collection) => Partial<Collection>), label = "Edit database", opts?: { undoable?: boolean }) {
+  const c = getRecord("collections", id);
+  if (!c) return;
+  patchRecord("collections", id, typeof patch === "function" ? patch(c) : patch, label, opts);
+}
+
+export function updateView(collectionId: Id, viewId: Id, patch: Partial<ViewDef>, label = "Edit view") {
+  updateCollection(collectionId, (c) => ({ views: c.views.map((v) => (v.id === viewId ? { ...v, ...patch } : v)) }), label);
+}
+
+/**
+ * Adds a property. A relation to another collection is two-way by default: the
+ * target gets a reverse property and both sides stay in sync.
+ */
+export function addProperty(collectionId: Id, prop: PropertyDef, opts: { twoWay?: boolean; viewId?: Id } = {}): PropertyDef {
+  const c = getRecord("collections", collectionId);
+  if (!c) return prop;
+  const now = Date.now();
+  const changes: Change[] = [];
+  let p = prop;
+  const target = p.relation?.target;
+  let reverse: PropertyDef | null = null;
+  if (p.type === "relation" && target && !isBuiltin(target) && opts.twoWay !== false) {
+    reverse = newProperty("relation", target === collectionId ? (p.name === "Parent" ? "Sub-items" : `${p.name} (reverse)`) : c.name, { relation: { target: collectionId, reversePropId: p.id } });
+    p = { ...p, relation: { ...p.relation!, reversePropId: reverse.id } };
+  }
+  const showIn = (v: ViewDef) => (opts.viewId ? v.id === opts.viewId : v.type === "table") ? { ...v, visible: [...v.visible, p.id] } : v;
+  const props = [...c.properties, p];
+  if (reverse && target === collectionId) props.push(reverse);
+  changes.push({ table: "collections", before: c, after: { ...c, properties: props, views: c.views.map(showIn), updatedAt: now } });
+  if (reverse && target !== collectionId) {
+    const t = getRecord("collections", target!);
+    // The other side shows the link in its tables too.
+    const showReverse = (v: ViewDef) => (v.type === "table" && opts.viewId !== "none" ? { ...v, visible: [...v.visible, reverse!.id] } : v);
+    if (t) changes.push({ table: "collections", before: t, after: { ...t, properties: [...t.properties, reverse], views: t.views.map(showReverse), updatedAt: now } });
+  }
+  commit("Add property", changes);
+  return p;
+}
+
+/** Edits a property. Changing its type converts stored values in the same undo step. */
+export function updateProperty(collectionId: Id, propId: Id, patch: Partial<PropertyDef>, label = "Edit property") {
+  const c = getRecord("collections", collectionId);
+  const old = c?.properties.find((p) => p.id === propId);
+  if (!c || !old) return;
+  const now = Date.now();
+  let next: PropertyDef = { ...old, ...patch, id: propId };
+  if (patch.type && patch.type !== old.type) {
+    const fresh = newProperty(patch.type, next.name);
+    next = { ...fresh, ...patch, id: propId, name: next.name, options: patch.options ?? (old.options && fresh.options ? old.options.map((o) => ({ ...o, group: patch.type === "status" ? o.group ?? "todo" : undefined })) : fresh.options) };
+  }
+  const changes: Change[] = [];
+  let optionsOut = next.options;
+  if (patch.type && patch.type !== old.type) {
+    const ctx = dbContext();
+    for (const r of recordsOf(collectionId)) {
+      if (!(propId in r.values)) continue;
+      const conv = convertValue(old, { ...next, options: optionsOut }, r.values[propId], ctx);
+      if (conv.options) optionsOut = conv.options;
+      const values = { ...r.values };
+      if (conv.value === undefined || conv.value === null) delete values[propId];
+      else values[propId] = conv.value;
+      changes.push({ table: "dbRecords", before: r, after: { ...r, values, updatedAt: r.updatedAt } });
+    }
+    next = { ...next, options: optionsOut };
+    // Dropping a two-way relation unlinks the partner property.
+    if (old.type === "relation" && old.relation?.reversePropId) unlinkReverse(old, collectionId, changes, now);
+  }
+  changes.unshift({ table: "collections", before: c, after: { ...c, properties: c.properties.map((p) => (p.id === propId ? next : p)), updatedAt: now } });
+  commit(label, changes);
+}
+
+function unlinkReverse(p: PropertyDef, collectionId: Id, changes: Change[], now: number) {
+  const target = p.relation?.target;
+  if (!target || isBuiltin(target) || !p.relation?.reversePropId) return;
+  const idx = changes.findIndex((ch) => ch.table === "collections" && ch.after?.id === target);
+  const t = (idx >= 0 ? changes[idx]!.after : getRecord("collections", target)) as Collection | undefined;
+  if (!t) return;
+  const props = t.properties.map((x) => (x.id === p.relation!.reversePropId && x.relation ? { ...x, relation: { ...x.relation, reversePropId: null } } : x));
+  if (target === collectionId) return; // same record; caller rewrites it
+  if (idx >= 0) changes[idx] = { ...changes[idx]!, after: { ...t, properties: props, updatedAt: now } };
+  else changes.push({ table: "collections", before: t, after: { ...t, properties: props, updatedAt: now } });
+}
+
+export function deleteProperty(collectionId: Id, propId: Id) {
+  const c = getRecord("collections", collectionId);
+  const p = c?.properties.find((x) => x.id === propId);
+  if (!c || !p || p.type === "title") return;
+  const now = Date.now();
+  const changes: Change[] = [];
+  const strip = (col: Collection, id: Id): Collection => ({
+    ...col,
+    properties: col.properties.filter((x) => x.id !== id).map((x) =>
+      x.type === "rollup" && x.rollup?.relationPropId === id ? { ...x, rollup: { ...x.rollup, relationPropId: "" } } : x),
+    views: col.views.map((v) => ({
+      ...v,
+      visible: v.visible.filter((x) => x !== id),
+      filters: v.filters.filter((f) => f.propId !== id),
+      sorts: v.sorts.filter((s) => s.propId !== id),
+      formats: v.formats.filter((f) => f.rule.propId !== id),
+      groupBy: v.groupBy === id ? null : v.groupBy,
+      datePropId: v.datePropId === id ? null : v.datePropId,
+      endPropId: v.endPropId === id ? null : v.endPropId,
+      coverPropId: v.coverPropId === id ? null : v.coverPropId,
+      parentPropId: v.parentPropId === id ? null : v.parentPropId,
+    })),
+    layout: { order: col.layout.order.filter((x) => x !== id), hidden: col.layout.hidden.filter((x) => x !== id) },
+    updatedAt: now,
+  });
+  let after = strip(c, propId);
+  // The reverse side of a two-way relation becomes one-way (its links stay).
+  const rev = p.relation?.reversePropId;
+  if (p.type === "relation" && rev) {
+    const target = p.relation!.target;
+    if (target === collectionId) after = { ...after, properties: after.properties.map((x) => (x.id === rev && x.relation ? { ...x, relation: { ...x.relation, reversePropId: null } } : x)) };
+    else unlinkReverse(p, collectionId, changes, now);
+  }
+  changes.unshift({ table: "collections", before: c, after });
+  commit(`Delete property “${p.name}”`, changes);
+}
+
+export function deleteCollection(id: Id) {
+  const c = getRecord("collections", id);
+  if (!c) return;
+  patchRecord("collections", id, { deletedAt: Date.now() }, "Delete database");
+}
+
+// Records ---------------------------------------------------------------------
+
+let recordCache: { v: number; cv: number; map: Map<Id, DbRecord[]> } | null = null;
+
+/** Live records per collection, ordered by sortKey. Rebuilt once per change to records. */
+export function collectionIndex(): Map<Id, DbRecord[]> {
+  const { versions, tables } = get();
+  if (recordCache && recordCache.v === versions.dbRecords && recordCache.cv === versions.collections) return recordCache.map;
+  const map = new Map<Id, DbRecord[]>();
+  for (const r of tables.dbRecords.values()) {
+    if (r.deletedAt) continue;
+    (map.get(r.collectionId) ?? map.set(r.collectionId, []).get(r.collectionId)!).push(r);
+  }
+  for (const list of map.values()) list.sort((a, b) => a.sortKey - b.sortKey);
+  recordCache = { v: versions.dbRecords, cv: versions.collections, map };
+  return map;
+}
+
+export const recordsOf = (collectionId: Id) => collectionIndex().get(collectionId) ?? [];
+
+let ctxCache: { key: string; ctx: DbContext; res: Resolver } | null = null;
+
+const builtinOf = (target: BuiltinTarget, id: Id): BuiltinRecord | undefined => {
+  const { tables } = get();
+  if (target === "tasks") {
+    const t = tables.tasks.get(id);
+    return t && !t.deletedAt ? { title: t.title, done: t.status === "done", status: t.status, dueDate: t.dueDate, estimateMin: t.estimateMin ?? null } : undefined;
+  }
+  if (target === "pages") {
+    const p = tables.pages.get(id);
+    return p && !p.deletedAt && !p.private ? { title: p.title || "Untitled" } : undefined;
+  }
+  const p = tables.projects.get(id);
+  return p && !p.deletedAt ? { title: p.name, status: p.status, targetDate: p.targetDate } : undefined;
+};
+
+/**
+ * Shared value resolver for every database view. It memoises computed values
+ * (formulas, rollups) and is rebuilt when anything they could read changes, or
+ * once a minute so `now()` stays fresh.
+ */
+export function dbResolver(): Resolver {
+  const { versions, tables } = get();
+  const key = `${versions.collections}:${versions.dbRecords}:${versions.tasks}:${versions.pages}:${versions.projects}:${Math.floor(Date.now() / 60_000)}`;
+  if (ctxCache?.key === key) return ctxCache.res;
+  const live = new Map<Id, Collection>();
+  for (const c of tables.collections.values()) if (!c.deletedAt) live.set(c.id, c);
+  const ctx: DbContext = { collections: live, records: tables.dbRecords, builtin: builtinOf, now: new Date() };
+  const res = createResolver(ctx);
+  ctxCache = { key, ctx, res };
+  return res;
+}
+
+export const dbContext = () => dbResolver().ctx;
+
+/** Changes that keep the reverse side of a two-way relation in sync with `next`. */
+function reverseChanges(r: DbRecord, p: PropertyDef, prev: unknown, next: unknown, now: number, pending: Map<Id, DbRecord>): void {
+  const rev = p.relation?.reversePropId;
+  const target = p.relation?.target;
+  if (!rev || !target || isBuiltin(target)) return;
+  const before = new Set(Array.isArray(prev) ? (prev as Id[]) : []);
+  const after = new Set(Array.isArray(next) ? (next as Id[]) : []);
+  const touch = (id: Id, fn: (ids: Id[]) => Id[]) => {
+    const t = pending.get(id) ?? getRecord("dbRecords", id);
+    if (!t) return;
+    const cur = Array.isArray(t.values[rev]) ? (t.values[rev] as Id[]) : [];
+    const upd = fn(cur);
+    if (upd.length === cur.length && upd.every((x, i) => x === cur[i])) return;
+    pending.set(id, { ...t, values: { ...t.values, [rev]: upd }, updatedAt: now });
+  };
+  for (const id of after) if (!before.has(id)) touch(id, (ids) => (ids.includes(r.id) ? ids : [...ids, r.id]));
+  for (const id of before) if (!after.has(id)) touch(id, (ids) => ids.filter((x) => x !== r.id));
+}
+
+/** Sets property values on one or more records in one undo step (bulk editing, board drops). */
+export function setRecordValues(ids: Id[], propId: Id, value: unknown, label = "Edit record", opts?: { undoable?: boolean }) {
+  const now = Date.now();
+  const pending = new Map<Id, DbRecord>();
+  const pageChanges: Change[] = [];
+  for (const id of ids) {
+    const r = pending.get(id) ?? getRecord("dbRecords", id);
+    if (!r) continue;
+    const c = getRecord("collections", r.collectionId);
+    const p = c?.properties.find((x) => x.id === propId);
+    if (!c || !p || PROPERTY_TYPES[p.type].computed) continue;
+    const prev = r.values[propId];
+    const values = { ...r.values };
+    if (value === null || value === undefined || value === "" || (Array.isArray(value) && !value.length)) delete values[propId];
+    else values[propId] = value;
+    const updated = { ...r, values, updatedAt: now };
+    pending.set(id, updated);
+    if (p.type === "relation") {
+      // A one-item relation (e.g. a tree's parent) keeps the last pick only.
+      reverseChanges(updated, p, prev, values[propId], now, pending);
+    }
+    if (p.type === "title" && r.pageId) {
+      const page = getRecord("pages", r.pageId);
+      if (page && page.title !== value) pageChanges.push({ table: "pages", before: page, after: { ...page, title: String(value ?? ""), updatedAt: now } });
+    }
+  }
+  const changes: Change[] = [...pending.values()].map((after) => ({ table: "dbRecords" as const, before: getRecord("dbRecords", after.id)!, after }));
+  commit(label, [...changes, ...pageChanges], opts);
+}
+
+export const setRecordValue = (id: Id, propId: Id, value: unknown, label?: string, opts?: { undoable?: boolean }) => setRecordValues([id], propId, value, label, opts);
+
+/** Saves a property's options (select types) — e.g. after creating one from a cell. */
+export function setPropertyOptions(collectionId: Id, propId: Id, options: SelectOption[]) {
+  updateCollection(collectionId, (c) => ({ properties: c.properties.map((p) => (p.id === propId ? { ...p, options } : p)) }), "Edit options");
+}
+
+export function createRecord(collectionId: Id, values: RecordValues = {}, opts: { templateId?: Id | null; sortKey?: number; label?: string } = {}): DbRecord {
+  const now = Date.now();
+  const c = getRecord("collections", collectionId);
+  const tpl = opts.templateId ? c?.templates.find((t) => t.id === opts.templateId) : undefined;
+  const rec: DbRecord = { ...base(now), collectionId, values: { ...(tpl?.values ?? {}), ...values }, pageId: null, sortKey: opts.sortKey ?? now };
+  const changes: Change[] = [];
+  const pending = new Map<Id, DbRecord>();
+  if (tpl?.doc) {
+    const page: Page = { ...base(now), title: (c ? recordTitle(c, rec) : "") || "", doc: tpl.doc, content: docToText(tpl.doc), parentId: null, pinned: false, sortKey: now, recordId: rec.id };
+    rec.pageId = page.id;
+    changes.push({ table: "pages", before: null, after: page });
+  }
+  // New links on two-way relations show up on the other side too.
+  for (const p of c?.properties ?? []) if (p.type === "relation" && rec.values[p.id]) reverseChanges(rec, p, [], rec.values[p.id], now, pending);
+  commit(opts.label ?? "Add record", [{ table: "dbRecords", before: null, after: rec }, ...changes, ...[...pending.values()].map((a) => ({ table: "dbRecords" as const, before: getRecord("dbRecords", a.id)!, after: a }))]);
+  return rec;
+}
+
+/** Soft-deletes records (restorable from the trash) and removes them from two-way relations' other side lazily: dead ids are ignored on read. */
+export function deleteRecords(ids: Id[]) {
+  const now = Date.now();
+  const changes: Change[] = [];
+  for (const id of ids) {
+    const r = getRecord("dbRecords", id);
+    if (r && !r.deletedAt) changes.push({ table: "dbRecords", before: r, after: { ...r, deletedAt: now, updatedAt: now } });
+  }
+  commit(ids.length === 1 ? "Delete record" : `Delete ${ids.length} records`, changes);
+}
+
+export function duplicateRecords(ids: Id[]): DbRecord[] {
+  const now = Date.now();
+  const out: DbRecord[] = [];
+  const changes: Change[] = [];
+  ids.forEach((id, i) => {
+    const r = getRecord("dbRecords", id);
+    if (!r) return;
+    const c = getRecord("collections", r.collectionId);
+    const tp = c && titleProp(c);
+    const values = { ...r.values };
+    // Two-way links aren't copied: the other side would silently gain rows.
+    for (const p of c?.properties ?? []) if (p.type === "relation" && p.relation?.reversePropId) delete values[p.id];
+    if (tp && typeof values[tp.id] === "string") values[tp.id] = `${values[tp.id]} (copy)`;
+    const copy: DbRecord = { ...r, id: newId(now + i), values, pageId: null, createdAt: now, updatedAt: now, sortKey: r.sortKey + 0.001 * (i + 1) };
+    const page = r.pageId ? getRecord("pages", r.pageId) : undefined;
+    if (page?.doc) {
+      const p: Page = { ...base(now), title: tp ? String(values[tp.id] ?? "") : "", doc: page.doc, content: page.content, parentId: null, pinned: false, sortKey: now, recordId: copy.id };
+      copy.pageId = p.id;
+      changes.push({ table: "pages", before: null, after: p });
+    }
+    out.push(copy);
+    changes.unshift({ table: "dbRecords", before: null, after: copy });
+  });
+  commit(ids.length === 1 ? "Duplicate record" : `Duplicate ${ids.length} records`, changes);
+  return out;
+}
+
+/** Moves a record between two neighbours in manual order. */
+export function moveRecord(id: Id, before: DbRecord | undefined, after: DbRecord | undefined) {
+  const sk = before && after ? (before.sortKey + after.sortKey) / 2 : before ? before.sortKey + 1 : after ? after.sortKey - 1 : Date.now();
+  patchRecord("dbRecords", id, { sortKey: sk }, "Reorder records");
+}
+
+/** The record's body page, created on first use. */
+export function ensureRecordPage(id: Id): Page | undefined {
+  const r = getRecord("dbRecords", id);
+  if (!r) return undefined;
+  if (r.pageId) {
+    const existing = getRecord("pages", r.pageId);
+    if (existing) return existing;
+  }
+  const c = getRecord("collections", r.collectionId);
+  const now = Date.now();
+  const doc: DocNode = { type: "doc", content: [{ type: "paragraph" }] };
+  const page: Page = { ...base(now), title: c ? recordTitle(c, r) : "", doc, content: "", parentId: null, pinned: false, sortKey: now, recordId: id };
+  commit("Add record body", [
+    { table: "pages", before: null, after: page },
+    { table: "dbRecords", before: r, after: { ...r, pageId: page.id } },
+  ], { undoable: false });
+  return page;
+}
+
+export function saveRecordAsTemplate(recordId: Id, name: string) {
+  const r = getRecord("dbRecords", recordId);
+  const c = r && getRecord("collections", r.collectionId);
+  if (!r || !c) return;
+  const page = r.pageId ? getRecord("pages", r.pageId) : undefined;
+  const values = { ...r.values };
+  for (const p of c.properties) if (p.type === "relation" && p.relation?.reversePropId) delete values[p.id];
+  updateCollection(c.id, { templates: [...c.templates, { id: newId(), name: name.trim() || "Template", values, doc: page?.doc ?? null }] }, "Save template");
+}
+
+/** Creates records from parsed CSV, into a new collection or an existing one. One undo step. */
+export function importCsv(text: string, opts: { name?: string; collectionId?: Id } = {}): { collection: Collection; count: number } {
+  const table = parseCsv(text);
+  if (!table.length) throw new Error("The file has no rows");
+  const existing = opts.collectionId ? getRecord("collections", opts.collectionId) : undefined;
+  const plan = planCsvImport(table, existing);
+  const now = Date.now();
+  const changes: Change[] = [];
+  let collection: Collection;
+  if (existing) {
+    collection = {
+      ...existing,
+      properties: plan.properties,
+      views: existing.views.map((v) => (v.type === "table" ? { ...v, visible: [...v.visible, ...plan.created.map((p) => p.id)] } : v)),
+      updatedAt: now,
+    };
+    changes.push({ table: "collections", before: existing, after: collection });
+  } else {
+    const id = newId(now);
+    const draft = { id, properties: plan.properties } as Collection;
+    collection = {
+      ...base(now), id, name: opts.name?.trim() || "Imported", icon: null, description: "",
+      color: COLLECTION_COLORS[get().tables.collections.size % COLLECTION_COLORS.length]!,
+      properties: plan.properties,
+      views: [{ ...newView("table", draft, "All"), visible: plan.properties.filter((p) => p.type !== "title").map((p) => p.id) }],
+      templates: [], layout: { order: [], hidden: [] }, sortKey: now, archivedAt: null,
+    };
+    changes.push({ table: "collections", before: null, after: collection });
+  }
+  const ws = wsId();
+  plan.rows.forEach((values, i) => {
+    changes.push({ table: "dbRecords", before: null, after: { id: newId(now + i), workspaceId: ws, createdAt: now, updatedAt: now, deletedAt: null, collectionId: collection.id, values, pageId: null, sortKey: now + i } });
+  });
+  commit(`Import ${plan.rows.length.toLocaleString()} rows`, changes);
+  return { collection, count: plan.rows.length };
+}
+
+export const isRecordPage = (p: Page | undefined) => !!p?.recordId;

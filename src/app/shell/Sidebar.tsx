@@ -199,7 +199,7 @@ function usePagesTree() {
     let total = 0;
     for (const p of pages.values()) {
       // Daily notes, templates and project pages live in their own places.
-      if (p.deletedAt || p.dailyDate || p.journalKind || p.isTemplate || p.projectId) continue;
+      if (p.deletedAt || p.dailyDate || p.journalKind || p.isTemplate || p.projectId || p.recordId) continue;
       total++;
       if (p.pinned) pinned.push(p);
       const list = childrenOf.get(p.parentId) ?? childrenOf.set(p.parentId, []).get(p.parentId)!;

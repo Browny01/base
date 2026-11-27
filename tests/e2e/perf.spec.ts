@@ -13,7 +13,7 @@ test("50k tasks / 10k pages stay responsive", async ({ page }) => {
   await page.keyboard.press("Control+Comma");
   await page.getByRole("button", { name: "Data & storage" }).click();
   const t0 = Date.now();
-  await page.getByRole("button", { name: "Generate", exact: true }).click();
+  await page.locator(".settings-row", { hasText: "Generate a large workspace" }).getByRole("button", { name: "Generate" }).click();
   await expect(page.getByText("Generate test data finished")).toBeVisible({ timeout: 120_000 });
   const generateMs = Date.now() - t0;
 

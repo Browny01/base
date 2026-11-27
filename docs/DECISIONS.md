@@ -74,4 +74,16 @@ Short ADRs. Newest last. Change a decision by adding a new entry that supersedes
 
 **D-037 · "Private" means hidden, not encrypted.** Private entries are excluded from the search index, palette, recents, the Pages list and Home, and blurred in the Journal. The UI and SECURITY.md say plainly that they are not encrypted.
 
+**D-038 · Databases store properties, views and templates on the collection; records in one `dbRecords` table.** Values are a JSON map keyed by property id, so renaming a property touches one record and adding one costs nothing per record. All views read the same records; a view is only configuration (filters, sorts, group, visible order, widths, aggregates, colours).
+
+**D-039 · Computed values are derived, never stored.** Formulas, rollups and created/edited times are resolved by a memoising resolver rebuilt when collections, records, tasks, pages or projects change (or once a minute for `now()`). Cycles resolve to an error, not a hang.
+
+**D-040 · Formulas are a small interpreted language, not JavaScript.** Tokenise → parse to an AST → interpret; no `eval`/`Function`, no property access, assignment or loops, a 4,000-character cap, a nesting cap and a step budget. Functions are a fixed allowlist.
+
+**D-041 · Relations to other databases are two-way by default** (a reverse property is created on the target and both sides are updated in the same commit); relations to built-in tasks, pages and projects are one-way. Dead links (deleted records) are ignored on read rather than rewritten.
+
+**D-042 · A record's body is a page with `recordId`, created on first use.** It gets the block editor, links, backlinks, history and search; it's hidden from the Pages list and sidebar and opens as the record. 100k imported rows create no pages.
+
+**D-043 · Currency values are integers in minor units** with a currency code on the property; sums and sorts never drift. CSV export writes plain numbers and ISO dates so a file re-imports cleanly, and prefixes cells that start with `= + - @` (non-numeric) with `'` to block spreadsheet formula injection.
+
 **D-013 · Example workspaces are not seeded.** First run creates one "Personal" workspace with a welcome page and three starter tasks. Business workspaces (Systemly, Bridge, …) are created by the user.

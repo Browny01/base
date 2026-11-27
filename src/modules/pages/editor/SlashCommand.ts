@@ -3,9 +3,9 @@ import Suggestion from "@tiptap/suggestion";
 import { PluginKey } from "@tiptap/pm/state";
 import {
   Bookmark as BookmarkIcon, ChevronRight, Code2, Columns2, Columns3, FileStack, Heading1, Heading2, Heading3, ImageIcon, Info, Link2, List,
-  ListChecks, ListOrdered, Minus, Pilcrow, Quote, RefreshCcw, Sigma, SquareFunction, Table, SquarePlay as YoutubeIcon,
+  ListChecks, ListOrdered, Database, Minus, Pilcrow, Quote, RefreshCcw, Sigma, SquareFunction, Table, SquarePlay as YoutubeIcon,
 } from "lucide-react";
-import { createSyncedBlock, useData } from "@/data/store";
+import { createCollection, createSyncedBlock, useData } from "@/data/store";
 import { BUILTIN_TEMPLATES, templateBlocks } from "@/domain/templates";
 import { editMath } from "./MathDialog";
 import type { LucideIcon } from "lucide-react";
@@ -19,7 +19,7 @@ interface BlockCommand {
   keywords: string;
   icon: LucideIcon;
   hint?: string;
-  group: "Basic" | "Lists" | "Advanced" | "Insert" | "Embeds" | "Templates" | "Synced";
+  group: "Basic" | "Lists" | "Advanced" | "Insert" | "Embeds" | "Templates" | "Synced" | "Databases";
   run: (editor: Editor, range: Range) => void;
 }
 
@@ -67,6 +67,10 @@ export const BLOCK_COMMANDS: BlockCommand[] = [
     const b = createSyncedBlock({ type: "doc", content: [{ type: "paragraph" }] });
     chain(e, r).insertContent({ type: "syncedBlock", attrs: { blockId: b.id } }).run();
   } },
+  { id: "database", label: "Database", keywords: "table collection board notion inline", icon: Database, group: "Databases", run: (e, r) => {
+    const c = createCollection({ name: "Untitled database" });
+    chain(e, r).insertContent([{ type: "databaseView", attrs: { collectionId: c.id, viewId: null } }, { type: "paragraph" }]).run();
+  } },
   { id: "link", label: "Link to page", keywords: "wiki page mention reference", icon: Link2, hint: "[[", group: "Insert", run: (e, r) => chain(e, r).insertContent("[[").run() },
 ];
 
@@ -81,6 +85,12 @@ function dynamicCommands(): BlockCommand[] {
   for (const p of tables.pages.values()) {
     if (!p.isTemplate || p.deletedAt) continue;
     out.push({ id: `tpl:${p.id}`, label: p.title || "Untitled template", keywords: "template", icon: FileStack, group: "Templates", run: (e, r) => insertBlocks(templateBlocks(p.doc))(e, r) });
+  }
+  for (const c of [...tables.collections.values()].filter((x) => !x.deletedAt).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 8)) {
+    out.push({
+      id: `db:${c.id}`, label: `Linked view: ${c.name}`, keywords: "linked database view embed existing", icon: Database, group: "Databases",
+      run: (e, r) => chain(e, r).insertContent([{ type: "databaseView", attrs: { collectionId: c.id, viewId: null } }, { type: "paragraph" }]).run(),
+    });
   }
   const synced = [...tables.syncedBlocks.values()].filter((b) => !b.deletedAt && b.content.trim()).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 6);
   for (const b of synced) {

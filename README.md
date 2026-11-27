@@ -36,7 +36,7 @@ windowrulev2 = center, class:^(base)$, title:^(Quick capture)$
 
 ## Keyboard
 
-`⌘K` palette · `⌘P` go to · `Q` capture · `C` new · `G` then `H/I/T/U/P/D/C/O/G/W/L/B/J` navigate (home, inbox, today, upcoming, pages, daily note, calendar, projects, graph, planner, goals, habits, journal) · `⌘\` sidebar · `⌘.` inspector · `⌘⇧\` split · `?` all shortcuts. (Ctrl instead of ⌘ on Linux/Windows.)
+`⌘K` palette · `⌘P` go to · `Q` capture · `C` new · `G` then `H/I/T/U/P/D/C/O/G/W/L/B/J/A` navigate (home, inbox, today, upcoming, pages, daily note, calendar, projects, graph, planner, goals, habits, journal, databases) · `⌘\` sidebar · `⌘.` inspector · `⌘⇧\` split · `?` all shortcuts. (Ctrl instead of ⌘ on Linux/Windows.)
 
 ## Docs
 

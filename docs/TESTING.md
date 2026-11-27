@@ -4,13 +4,20 @@
 |---|---|---|---|
 | Domain + store + adapters | Vitest (+ fake-indexeddb) | `tests/unit/` | `npm test` |
 | End-to-end flows | Playwright (Chromium) | `tests/e2e/app.spec.ts` | `npm run e2e` |
-| Large workspace timing | Playwright | `tests/e2e/perf.spec.ts` | `npx playwright test perf` |
+| Large workspace timing | Playwright | `tests/e2e/perf.spec.ts`, `perf-db.spec.ts` | `npx playwright test perf` |
 | SQLite layer | `cargo test` | `src-tauri/src/db.rs` | `cargo test --manifest-path src-tauri/Cargo.toml` |
 | Visual inspection | Playwright screenshots | `scripts/screenshots.mjs` | `npx vite preview --port 1421 &` then `node scripts/screenshots.mjs <dir>` |
 
 Playwright builds and serves the production bundle (`vite build && vite preview` on :1421). If a preview server is already running on 1421 it is reused — rebuild first or stop it, otherwise tests run against stale code.
 
-## Covered now (Phase 4)
+## Covered now (Phase 5)
+
+- Unit (`phase5.test.ts`): formula engine (precedence, lazy branches, text/list/number functions, DST-safe date maths, rejection of anything outside the language, nesting and step limits); values, type-aware filters (currency in major units, relative dates, multi-select any/all/none), sorts with empties last, multi-value grouping, aggregates, input parsing and type conversion, CSV round-trip with quotes/newlines/injection guard, type inference, export; store: two-way relations with undo and editing from the other side, rollups ignoring deleted records, relations to built-in tasks with percent done, type change converting values in one undo step, deleting a relation property, bulk edit, duplicate, record body pages with synced titles, templates, CSV import new/existing + undo, trash and purge of a database, export → import remapping relation values and targets.
+- `perf-db.test.ts`: 100k-record index, search, filter, formula sort and grouping within budget.
+- E2E (`phase5.spec.ts`): keyboard table entry + select options + reload; filter/sort saved per view + board drag; two-way relation + rollup; formula errors and live recompute; CSV import with types + bulk delete/undo + export download; record page body + embedded linked view + palette + not in Pages. `perf-db.spec.ts`: 100k-record UI timings.
+- Visual: `node scripts/phase5-shots.mjs <dir> [dark|light]`.
+
+## Covered (Phase 4)
 
 - Unit (`phase4.test.ts`): habit streaks (daily, weekdays, N× a week, rest days, paused, quantities, back-filled days, today in progress), 30-day consistency, tap cycling; goal metric ratios (incl. decreasing), roll-up through key results, sub-goals and projects, descendant guard; review periods, previous period, prompts; store: goal hierarchy following project tasks, check-ins, delete + undo, habit logging and undo, duration timers, routines logging habits in one undo step, one review per period, period summary, backup round-trip with remapped ids (incl. routine step habit ids).
 - E2E (`phase4.spec.ts`): goal tree + key results + check-in + roll-up + linked project + life roadmap; habits tap/count, streak survives reload, routine logs linked habit; habit detail heatmap and settings; journal entries, privacy (palette and pages list) and mood; weekly review summary + insert + one-per-week; Home Personal preset.

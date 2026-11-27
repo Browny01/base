@@ -27,6 +27,9 @@ const GoalView = lazy(() => import("@/modules/goals/GoalView"));
 const HabitsView = lazy(() => import("@/modules/habits/HabitsView"));
 const HabitView = lazy(() => import("@/modules/habits/HabitView"));
 const JournalView = lazy(() => import("@/modules/journal/JournalView"));
+const DatabasesView = lazy(() => import("@/modules/databases/DatabasesList"));
+const DatabaseView = lazy(() => import("@/modules/databases/DatabaseView"));
+const RecordView = lazy(() => import("@/modules/databases/RecordView"));
 
 interface PaneCtx {
   pane: PaneId;
@@ -106,6 +109,12 @@ function RouteView({ route, scrollKey }: { route: Route; scrollKey: string }) {
       return <HabitView id={route.id} scrollKey={scrollKey} />;
     case "journal":
       return <JournalView filter={route.filter ?? "all"} scrollKey={scrollKey} />;
+    case "databases":
+      return <DatabasesView scrollKey={scrollKey} />;
+    case "database":
+      return <DatabaseView id={route.id} viewId={route.viewId} scrollKey={scrollKey} />;
+    case "record":
+      return <RecordView id={route.id} scrollKey={scrollKey} />;
   }
 }
 

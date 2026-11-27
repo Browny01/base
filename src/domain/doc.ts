@@ -4,7 +4,7 @@ import type { DocNode, Id } from "./types";
 const BLOCKS = new Set([
   "paragraph", "heading", "blockquote", "codeBlock", "listItem", "taskItem", "callout",
   "details", "detailsSummary", "detailsContent", "tableCell", "tableHeader", "tableRow", "horizontalRule",
-  "bookmark", "youtube", "blockMath", "column", "syncedBlock",
+  "bookmark", "youtube", "blockMath", "column", "syncedBlock", "databaseView",
 ]);
 
 export const WIKI_LINK = "wikiLink";
@@ -80,6 +80,9 @@ export function remapDocLinks(doc: DocNode | null, map: Map<Id, Id>): DocNode | 
     }
     if (n.type === "syncedBlock" && typeof n.attrs?.blockId === "string") {
       next.attrs = { ...n.attrs, blockId: map.get(n.attrs.blockId) ?? n.attrs.blockId };
+    }
+    if (n.type === "databaseView" && typeof n.attrs?.collectionId === "string") {
+      next.attrs = { ...n.attrs, collectionId: map.get(n.attrs.collectionId) ?? n.attrs.collectionId };
     }
     if (n.content) next.content = n.content.map(copy);
     return next;

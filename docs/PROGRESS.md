@@ -1,5 +1,15 @@
 # Progress
 
+## 2026-11-27 — Phase 5: custom databases
+
+**New:** Databases (`g a`): list with record counts, New database, Import CSV, three starters. Database page: view tabs (add, rename, duplicate, change layout, delete), search, Filter, Sort, Group, Properties, Layout (date/cover/parent/chart settings and conditional colours), New (with templates), and options (details, templates, import/export CSV, delete). Table: virtualised rows, sticky header/title/footer, resize and drag columns, header menu (rename, type, options, sort, filter, hide, delete), keyboard grid (arrows/Tab/Enter/type-to-edit/Space/Delete/⌘C/⌘V/Shift+Enter to open), row selection with Shift ranges and a bulk bar, footer calculations, grouped sections, manual row order. Board (drag between columns and within), list, gallery (image covers), calendar (drag to reschedule, add on a day), timeline (drag to move, drag the end to resize, zoom), chart (bar/line/donut, count/sum/average), tree (self-relation parent, drag to re-parent). Record page: properties with reorder/hide layout, block-editor body, Save as template, duplicate, delete. Relations two-way with built-in tasks/pages/projects as targets; rollups; formula editor with live preview. Embedded/linked views in pages. Palette: databases and record titles; New record in any database. Trash: databases and records.
+
+**Fixed in review:** chart bars reused the toolbar's class name (`.db-bar`) and painted the whole toolbar accent blue; the first keys typed after Tab were lost because focus briefly left the grid; the reverse side of a new relation wasn't visible in the other database's table; search formatted every value of every record (4.3 s at 100k → 77 ms with a cached text index); filters recomputed "today" per record (233 → 16 ms at 100k); the timeline opened scrolled past records earlier this month.
+
+**Verified:** 124 unit tests (21 new + a 100k-record query budget), 44 e2e tests (6 new + a 100k-record UI timing), 6 Rust tests (schema v7). At 100k records: open table ~0.4 s from the list (1.2 s including navigation and chunk load), search 0.2–0.4 s end-to-end, sort by a formula 0.7 s, board 0.2–0.4 s, scroll to the end 0.15 s, reload 1.4 s, 31 rows in the DOM. The 50k-task suite is unchanged (reload 287 ms). Screenshots of every view, the formula editor, a record page and an embed in light and dark.
+
+**Limitations:** person values are names, not contacts, until People (Phase 6). Sorting by a formula over 100k records takes ~0.2 s of compute. Desktop app not relaunched this phase; the v7 SQLite migration is covered by the Rust tests.
+
 ## 2026-11-26 — Phase 4: personal OS
 
 **New:** Goals (`g l`): goal tree with progress rings, sub-goals inline, Goals / Life roadmap toggle, In progress / All / Archived. Goal page: level, status, category, parent, dates, measure (baseline/current/target/unit), key results, sub-goals, linked projects (or "New project for this goal"), linked habits, motivation, alternative pathways, notes, check-ins with history, change log.

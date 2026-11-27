@@ -39,6 +39,7 @@ export const SHORTCUTS: ShortcutDef[] = [
   { id: "go-goals", keys: ["g l"], label: "Go to Goals", group: "Navigation" },
   { id: "go-habits", keys: ["g b"], label: "Go to Habits", group: "Navigation" },
   { id: "go-journal", keys: ["g j"], label: "Go to Journal", group: "Navigation" },
+  { id: "go-databases", keys: ["g a"], label: "Go to Databases", group: "Navigation" },
   { id: "back", keys: ["mod+[", "alt+arrowleft"], label: "Back", group: "Navigation", global: true },
   { id: "forward", keys: ["mod+]", "alt+arrowright"], label: "Forward", group: "Navigation", global: true },
   { id: "sidebar", keys: ["mod+\\"], label: "Toggle sidebar", group: "Layout", global: true },

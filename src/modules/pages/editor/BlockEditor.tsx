@@ -19,6 +19,7 @@ import { DragHandle } from "./DragHandle";
 import { Column, Columns } from "./Columns";
 import { Bookmark, PasteEmbeds, Youtube } from "./Embeds";
 import { SyncedBlock } from "./SyncedBlock";
+import { DatabaseEmbed } from "./DatabaseEmbed";
 import { MathDialog, editMath } from "./MathDialog";
 import { Mathematics } from "@tiptap/extension-mathematics";
 import "katex/dist/katex.min.css";
@@ -89,6 +90,7 @@ export function BlockEditor({
       Youtube,
       PasteEmbeds,
       SyncedBlock,
+      DatabaseEmbed,
       Mathematics.configure({
         katexOptions: { throwOnError: false },
         blockOptions: {

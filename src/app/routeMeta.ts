@@ -1,7 +1,8 @@
 import type { LucideIcon } from "lucide-react";
-import { BookOpenText, Calendar, CalendarCheck, FileText, FolderKanban, Hash, NotebookPen, Repeat, Settings, Target, Trash2, Waypoints } from "lucide-react";
+import { BookOpenText, Calendar, CalendarCheck, Database, FileText, Rows3, FolderKanban, Hash, NotebookPen, Repeat, Settings, Target, Trash2, Waypoints } from "lucide-react";
 import { formatLongDate, parseLocalDate, today } from "@/domain/dates";
 import { useData } from "@/data/store";
+import { recordTitle } from "@/domain/database";
 import { MODULES, PRIMARY_NAV, moduleById } from "./modules";
 import { TASK_VIEWS, type Route } from "./routes";
 
@@ -21,7 +22,16 @@ export function storeTitleOf(key: string): string | undefined {
   if (key.startsWith("project:")) return tables.projects.get(key.slice(8))?.name;
   if (key.startsWith("goal:")) return tables.goals.get(key.slice(5))?.name;
   if (key.startsWith("habit:")) return tables.habits.get(key.slice(6))?.name;
+  if (key.startsWith("collection:")) return tables.collections.get(key.slice(11))?.name;
+  if (key.startsWith("record:")) return recordName(key.slice(7));
   return tables.pages.get(key)?.title;
+}
+
+function recordName(id: string): string | undefined {
+  const { tables } = useData.getState();
+  const r = tables.dbRecords.get(id);
+  const c = r && tables.collections.get(r.collectionId);
+  return r && c ? recordTitle(c, r) : undefined;
 }
 
 export function routeMeta(route: Route, getPageTitle: (id: string) => string | undefined): RouteMeta {
@@ -40,6 +50,7 @@ export function routeMeta(route: Route, getPageTitle: (id: string) => string | u
       return { title: "Pages", icon: FileText, parents: [] };
     case "page": {
       const p = useData.getState().tables.pages.get(route.id);
+      if (p?.recordId) return routeMeta({ kind: "record", id: p.recordId }, (k) => (k.startsWith("record:") ? getPageTitle(route.id) : storeTitleOf(k)));
       const journal = !!(p?.journalKind || p?.dailyDate);
       return {
         title: pageTitle(getPageTitle(route.id)),
@@ -75,6 +86,19 @@ export function routeMeta(route: Route, getPageTitle: (id: string) => string | u
       return { title: getPageTitle(`habit:${route.id}`) ?? "Habit", icon: Repeat, parents: [{ title: "Habits", route: { kind: "habits", view: "all" } }] };
     case "journal":
       return { title: "Journal", icon: BookOpenText, parents: [] };
+    case "databases":
+      return { title: "Databases", icon: Database, parents: [] };
+    case "database":
+      return { title: getPageTitle(`collection:${route.id}`) ?? "Database", icon: Database, parents: [{ title: "Databases", route: { kind: "databases" } }] };
+    case "record": {
+      const { tables } = useData.getState();
+      const c = tables.collections.get(tables.dbRecords.get(route.id)?.collectionId ?? "");
+      return {
+        title: pageTitle(getPageTitle(`record:${route.id}`)),
+        icon: Rows3,
+        parents: [{ title: "Databases", route: { kind: "databases" } }, ...(c ? [{ title: c.name, route: { kind: "database" as const, id: c.id } }] : [])],
+      };
+    }
     case "module": {
       const m = moduleById(route.id) ?? MODULES[0]!;
       return { title: m.label, icon: m.icon, parents: [] };
@@ -95,7 +119,17 @@ export function useRouteMeta(route: Route): RouteMeta {
             ? s.tables.goals.get(route.id)?.name
             : route.kind === "habit"
               ? s.tables.habits.get(route.id)?.name
-              : undefined,
+              : route.kind === "database"
+                ? s.tables.collections.get(route.id)?.name
+                : route.kind === "record"
+                  ? recordTitleFrom(s.tables, route.id)
+                  : undefined,
   );
   return routeMeta(route, () => title);
+}
+
+function recordTitleFrom(tables: ReturnType<typeof useData.getState>["tables"], id: string): string | undefined {
+  const r = tables.dbRecords.get(id);
+  const c = r && tables.collections.get(r.collectionId);
+  return r && c ? recordTitle(c, r) : undefined;
 }

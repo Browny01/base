@@ -28,6 +28,9 @@ export type Route =
   | { kind: "habits"; view?: HabitsView }
   | { kind: "habit"; id: Id }
   | { kind: "journal"; filter?: JournalFilter }
+  | { kind: "databases" }
+  | { kind: "database"; id: Id; viewId?: Id }
+  | { kind: "record"; id: Id }
   | { kind: "module"; id: string };
 
 export const routeKey = (r: Route): string => {
@@ -60,6 +63,10 @@ export const routeKey = (r: Route): string => {
       return `habit:${r.id}`;
     case "journal":
       return `journal:${r.filter ?? "all"}`;
+    case "database":
+      return `database:${r.id}:${r.viewId ?? ""}`;
+    case "record":
+      return `record:${r.id}`;
     default:
       return r.kind;
   }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { Columns2, FilePlus, FileStack, FileX, Hash, History, MoreHorizontal, Pin, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { Button, DropdownMenu, EmptyState, IconButton } from "@/design/ui";
@@ -15,6 +15,7 @@ import { BlockEditor, type BlockEditorHandle } from "./editor/BlockEditor";
 import { JournalBar } from "../journal/JournalBar";
 
 const TITLE_SAVE_DELAY = 350;
+const RecordView = lazy(() => import("../databases/RecordView"));
 
 export default function PageView({ id, scrollKey }: { id: string; scrollKey: string }) {
   const page = useData((s) => s.tables.pages.get(id));
@@ -46,6 +47,8 @@ export default function PageView({ id, scrollKey }: { id: string; scrollKey: str
       </>
     );
   }
+  // A record's body opens as the record, with its properties.
+  if (page.recordId) return <Suspense fallback={null}><RecordView id={page.recordId} scrollKey={scrollKey} /></Suspense>;
   return <DocumentView key={id} page={page} scrollKey={scrollKey} />;
 }
 

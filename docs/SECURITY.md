@@ -20,6 +20,8 @@
 - **Maths:** KaTeX renders with `throwOnError: false`; its output is generated markup, not user HTML. The dialog preview uses `dangerouslySetInnerHTML` on KaTeX output only.
 - **Capture window:** same capability set as the main window; it can only create captures and hide itself.
 - **Private journal entries** are kept out of the search index, command palette, recents, the Pages list and Home, and their previews are blurred. They are stored like everything else and are **not encrypted**; the Settings → Journal page says so.
+- **Database formulas** run in a restricted interpreter (no `eval`/`Function`, no member access, fixed function allowlist, length/nesting/step limits); a formula can only read its own record's properties.
+- **Database values:** URL values become links only for `http(s)` (bare domains get `https://`), open with `noopener noreferrer`; emails use `mailto:`. File values are stored locally as attachments and open as `blob:` URLs. CSV import parses text only; CSV export neutralises formula-injection prefixes. Files in records never leave the device.
 - **Data at rest** is **not encrypted** — it relies on OS account and disk encryption. Base makes no encryption claims.
 - **Secrets:** none exist yet. `.env*` is git-ignored.
 

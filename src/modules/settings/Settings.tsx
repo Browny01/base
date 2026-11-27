@@ -6,7 +6,7 @@ import {
   type Density, type MotionPref, type TextSize, type ThemePref,
 } from "@/state/ui";
 import {
-  useData, updateWorkspace, generateTestData, removeTestData, switchWorkspace, createWorkspace,
+  useData, updateWorkspace, generateTestData, generateTestDatabase, removeTestData, switchWorkspace, createWorkspace,
   createBackup, listBackups, deleteBackup, restoreBackup, importBackupJson,
 } from "@/data/store";
 import type { BackupMeta } from "@/domain/types";
@@ -244,8 +244,8 @@ function DataSettings() {
   const v = useData((s) => s.versions);
   const [busy, setBusy] = useState<string | null>(null);
   const counts = useMemo(
-    () => ({ tasks: tables.tasks.size, pages: tables.pages.size, captures: tables.captures.size }),
-    [tables, v.tasks, v.pages, v.captures],
+    () => ({ tasks: tables.tasks.size, pages: tables.pages.size, captures: tables.captures.size, dbRecords: tables.dbRecords.size }),
+    [tables, v.tasks, v.pages, v.captures, v.dbRecords],
   );
   const run = async (label: string, fn: () => Promise<void>) => {
     setBusy(label);
@@ -268,7 +268,7 @@ function DataSettings() {
           <span className="chip">{kind === "sqlite" ? "SQLite (desktop)" : kind === "indexeddb" ? "IndexedDB (browser)" : "Memory"}</span>
         </Row>
         <Row label="Records in this workspace">
-          <span className="muted tabular">{counts.tasks.toLocaleString()} tasks · {counts.pages.toLocaleString()} pages · {counts.captures.toLocaleString()} captures</span>
+          <span className="muted tabular">{counts.tasks.toLocaleString()} tasks · {counts.pages.toLocaleString()} pages · {counts.captures.toLocaleString()} captures · {counts.dbRecords.toLocaleString()} database records</span>
         </Row>
         <Row label="Export workspace" description="Full JSON export, including deleted items. Keep it as a backup.">
           <Button size="sm" variant="secondary" onClick={downloadExport}>Export JSON</Button>
@@ -280,6 +280,11 @@ function DataSettings() {
         <Row label="Generate a large workspace" description="Adds 50,000 tasks and 10,000 pages prefixed with [test] for performance testing.">
           <Button size="sm" disabled={!!busy} onClick={() => run("Generate test data", () => generateTestData(50_000, 10_000))}>
             {busy === "Generate test data" ? "Generating…" : "Generate"}
+          </Button>
+        </Row>
+        <Row label="Generate a large database" description="Adds a [test] Orders database with 100,000 records and a formula column.">
+          <Button size="sm" disabled={!!busy} onClick={() => run("Generate test database", async () => void (await generateTestDatabase(100_000)))}>
+            {busy === "Generate test database" ? "Generating…" : "Generate"}
           </Button>
         </Row>
         <Row label="Remove test data" description="Deletes every [test] record in this workspace.">
