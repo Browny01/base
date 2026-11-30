@@ -64,7 +64,7 @@ export function JournalBar({ page, onInsert }: { page: Page; onInsert: (nodes: D
 
 function useReview(from: string, to: string): ReviewSummary {
   const v = useData((s) => s.versions);
-  return useMemo(() => reviewSummary(from, to), [from, to, v.tasks, v.projects, v.habits, v.habitLogs, v.timeEntries, v.goals, v.milestones, v.pages]); // eslint-disable-line react-hooks/exhaustive-deps
+  return useMemo(() => reviewSummary(from, to), [from, to, v.tasks, v.projects, v.habits, v.habitLogs, v.timeEntries, v.goals, v.milestones, v.pages, v.transactions, v.interactions, v.learningItems]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 function ReviewPanel({ page, onInsert }: { page: Page; onInsert: (nodes: DocNode[]) => void }) {
@@ -149,6 +149,26 @@ function ReviewPanel({ page, onInsert }: { page: Page; onInsert: (nodes: DocNode
               ))}
             </div>
           )}
+          {(s.learning?.studyMs || s.learning?.finished.length || s.money || s.people?.interactions) ? (
+            <div className="review-block">
+              <h4>Learning, money and people</h4>
+              {s.learning && (s.learning.studyMs > 0 || s.learning.finished.length > 0) && (
+                <button className="review-line" onClick={() => navigate({ kind: "learning" })}>
+                  <span className="truncate grow">{formatDuration(s.learning.studyMs)} studied{s.learning.finished.length ? ` · finished ${s.learning.finished.slice(0, 3).join(", ")}` : ""}</span>
+                </button>
+              )}
+              {s.money && (
+                <button className="review-line" onClick={() => navigate({ kind: "finance" })}>
+                  <span className="truncate grow">{s.money.formatted.income} in · {s.money.formatted.spending} out</span>
+                </button>
+              )}
+              {s.people && s.people.interactions > 0 && (
+                <button className="review-line" onClick={() => navigate({ kind: "people" })}>
+                  <span className="truncate grow">{s.people.interactions} conversation{s.people.interactions === 1 ? "" : "s"}{s.people.names.length ? ` with ${s.people.names.slice(0, 4).join(", ")}` : ""}</span>
+                </button>
+              )}
+            </div>
+          ) : null}
           {!s.completedTasks.length && !s.habits.length && !s.time.length && !s.goals.length && (
             <div className="faint review-empty">Nothing recorded for this period yet. Completed tasks, habits, tracked time and goal check-ins appear here.</div>
           )}

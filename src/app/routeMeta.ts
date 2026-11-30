@@ -1,5 +1,8 @@
 import type { LucideIcon } from "lucide-react";
-import { BookOpenText, Calendar, CalendarCheck, Database, FileText, Rows3, FolderKanban, Hash, NotebookPen, Repeat, Settings, Target, Trash2, Waypoints } from "lucide-react";
+import {
+  BarChart3, BookOpenText, Building2, Calendar, CalendarCheck, Database, FileText, GraduationCap, Library, Rows3, FolderKanban, Hash, NotebookPen, Repeat,
+  Settings, Target, Trash2, Users, Wallet, Waypoints,
+} from "lucide-react";
 import { formatLongDate, parseLocalDate, today } from "@/domain/dates";
 import { useData } from "@/data/store";
 import { recordTitle } from "@/domain/database";
@@ -24,6 +27,9 @@ export function storeTitleOf(key: string): string | undefined {
   if (key.startsWith("habit:")) return tables.habits.get(key.slice(6))?.name;
   if (key.startsWith("collection:")) return tables.collections.get(key.slice(11))?.name;
   if (key.startsWith("record:")) return recordName(key.slice(7));
+  if (key.startsWith("person:")) return tables.people.get(key.slice(7))?.name;
+  if (key.startsWith("skill:")) return tables.skills.get(key.slice(6))?.name;
+  if (key.startsWith("resource:")) return tables.resources.get(key.slice(9))?.title;
   return tables.pages.get(key)?.title;
 }
 
@@ -99,6 +105,24 @@ export function routeMeta(route: Route, getPageTitle: (id: string) => string | u
         parents: [{ title: "Databases", route: { kind: "databases" } }, ...(c ? [{ title: c.name, route: { kind: "database" as const, id: c.id } }] : [])],
       };
     }
+    case "people":
+      return { title: { people: "People", organisations: "Organisations", followups: "Follow-ups", pipeline: "Pipeline" }[route.view ?? "people"], icon: Users, parents: route.view && route.view !== "people" ? [{ title: "People", route: { kind: "people" } }] : [] };
+    case "person": {
+      const p = useData.getState().tables.people.get(route.id);
+      return { title: getPageTitle(`person:${route.id}`) ?? "Person", icon: p?.kind === "organisation" ? Building2 : Users, parents: [{ title: "People", route: { kind: "people", view: p?.kind === "organisation" ? "organisations" : "people" } }] };
+    }
+    case "learning":
+      return { title: { dashboard: "Learning", skills: "Skills & interests", library: "Library" }[route.view ?? "dashboard"], icon: GraduationCap, parents: route.view && route.view !== "dashboard" ? [{ title: "Learning", route: { kind: "learning" } }] : [] };
+    case "skill":
+      return { title: getPageTitle(`skill:${route.id}`) ?? "Skill", icon: GraduationCap, parents: [{ title: "Learning", route: { kind: "learning", view: "skills" } }] };
+    case "finance":
+      return { title: { overview: "Finance", transactions: "Transactions", budgets: "Budgets", recurring: "Recurring", accounts: "Accounts" }[route.view ?? "overview"], icon: Wallet, parents: route.view && route.view !== "overview" ? [{ title: "Finance", route: { kind: "finance" } }] : [] };
+    case "resources":
+      return { title: route.collection || "Resources", icon: Library, parents: route.collection ? [{ title: "Resources", route: { kind: "resources" } }] : [] };
+    case "resource":
+      return { title: getPageTitle(`resource:${route.id}`) || "Resource", icon: Library, parents: [{ title: "Resources", route: { kind: "resources" } }] };
+    case "insights":
+      return { title: "Insights", icon: BarChart3, parents: [] };
     case "module": {
       const m = moduleById(route.id) ?? MODULES[0]!;
       return { title: m.label, icon: m.icon, parents: [] };
@@ -123,7 +147,13 @@ export function useRouteMeta(route: Route): RouteMeta {
                 ? s.tables.collections.get(route.id)?.name
                 : route.kind === "record"
                   ? recordTitleFrom(s.tables, route.id)
-                  : undefined,
+                  : route.kind === "person"
+                    ? s.tables.people.get(route.id)?.name
+                    : route.kind === "skill"
+                      ? s.tables.skills.get(route.id)?.name
+                      : route.kind === "resource"
+                        ? s.tables.resources.get(route.id)?.title
+                        : undefined,
   );
   return routeMeta(route, () => title);
 }

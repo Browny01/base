@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Bell, BellOff, Clock, FolderKanban, Diamond, Link2, Pause, Play, Plus, Timer, X } from "lucide-react";
+import { Bell, BellOff, Clock, FolderKanban, Diamond, GraduationCap, Link2, Pause, Play, Plus, Timer, User, X } from "lucide-react";
 import { fuzzyFilter } from "@/domain/fuzzy";
 import { toast } from "@/state/toasts";
 import { DropdownMenu, IconButton, TaskCheck, type MenuEntry } from "@/design/ui";
@@ -26,6 +26,10 @@ export function TaskPlanningRows({ task }: { task: Task }) {
       .map((p) => ({ label: p.name, checked: p.id === task.projectId, onSelect: () => patch({ projectId: p.id, milestoneId: null }, "Move to project") })),
   ];
   const projMilestones = [...milestones.values()].filter((m) => !m.deletedAt && m.projectId === task.projectId);
+  const people = useData((s) => s.tables.people);
+  const skills = useData((s) => s.tables.skills);
+  const person = task.assigneeId ? people.get(task.assigneeId) : undefined;
+  const skill = task.skillId ? skills.get(task.skillId) : undefined;
 
   const remindValue = task.remindAt ? toLocalInput(task.remindAt) : "";
   return (
@@ -50,6 +54,31 @@ export function TaskPlanningRows({ task }: { task: Task }) {
             items={[
               { label: "None", checked: !milestone, onSelect: () => patch({ milestoneId: null }, "Clear milestone") },
               ...projMilestones.map((m) => ({ label: m.name, checked: m.id === task.milestoneId, onSelect: () => patch({ milestoneId: m.id }, "Set milestone") })),
+            ]}
+          />
+        </div>
+      )}
+      <div className="prop-row">
+        <span>Person</span>
+        <DropdownMenu
+          trigger={<button className="prop-btn"><User strokeWidth={1.75} />{person && !person.deletedAt ? <span className="truncate">{person.name}</span> : <span className="placeholder">For or with someone</span>}</button>}
+          items={[
+            { label: "Nobody", checked: !task.assigneeId, onSelect: () => patch({ assigneeId: null }, "Clear person") },
+            { type: "separator" },
+            ...[...people.values()].filter((p) => !p.deletedAt && !p.archivedAt).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 200)
+              .map((p) => ({ label: p.name, checked: p.id === task.assigneeId, onSelect: () => patch({ assigneeId: p.id }, "Set person") })),
+          ]}
+        />
+      </div>
+      {(skill || [...skills.values()].some((x) => !x.deletedAt)) && (
+        <div className="prop-row">
+          <span>Skill</span>
+          <DropdownMenu
+            trigger={<button className="prop-btn"><GraduationCap strokeWidth={1.75} />{skill && !skill.deletedAt ? <span className="truncate">{skill.name}</span> : <span className="placeholder">Practice for a skill</span>}</button>}
+            items={[
+              { label: "None", checked: !task.skillId, onSelect: () => patch({ skillId: null }, "Clear skill") },
+              { type: "separator" },
+              ...[...skills.values()].filter((x) => !x.deletedAt && !x.archivedAt).map((x) => ({ label: x.name, checked: x.id === task.skillId, onSelect: () => patch({ skillId: x.id }, "Set skill") })),
             ]}
           />
         </div>

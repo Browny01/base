@@ -86,4 +86,24 @@ Short ADRs. Newest last. Change a decision by adding a new entry that supersedes
 
 **D-043 · Currency values are integers in minor units** with a currency code on the property; sums and sorts never drift. CSV export writes plain numbers and ISO dates so a file re-imports cleanly, and prefixes cells that start with `= + - @` (non-numeric) with `'` to block spreadsheet formula injection.
 
+**D-044 · Phase 6 modules are typed tables, not custom databases.** People, interactions, opportunities, skills, library items, accounts, transactions, budgets, recurring items, savings goals and resources each get a table (schema v8). Finance maths, follow-up logic and learning progress need typed fields and invariants a generic database can't enforce; custom databases can still point at the same work through relations and links.
+
+**D-045 · One `ref` relation for manual links between any entities.** Resources ↔ projects, people ↔ pages, skills ↔ goals and the rest go through the existing relations table with `kind: "ref"`, indexed both ways once per table version. Structural links stay as fields (`orgId`, `skillId`, `assigneeId`, `accountId`) where the module needs them for queries.
+
+**D-046 · Money stays in integer minor units; conversion is BigInt with one rounding.** Input is parsed from the string (never via floats), decimal separators are detected (`1.234,56` / `1,234.56`), and conversion multiplies by a decimal-string rate scaled to 10¹², rounding half away from zero once. Amounts without a rate are left out of totals and the UI names the missing currency instead of guessing.
+
+**D-047 · Exchange rates are entered by hand.** Fetching rates would send requests to a third party by default; that waits for an explicit opt-in (Phase 7 connectivity).
+
+**D-048 · Transfers are two linked transactions** (`transferId` both ways, category "Transfer"), excluded from income, spending and budgets but counted in balances. Editing one side keeps the other's date and mirrored amount in step; deleting one deletes both.
+
+**D-049 · CSV imports carry a fingerprint** (`date|amount|payee|n`, where n counts identical rows in the same file) per account, so re-importing an overlapping bank export adds only new rows.
+
+**D-050 · Recurring items are recorded on request, not silently.** Due occurrences are listed and recorded as transactions when you choose "Record", which moves the next date on in the same undo step. Nothing writes money records in the background.
+
+**D-051 · Resources reuse content-addressed attachments.** Files are stored by SHA-256; adding identical bytes again points to the existing resource instead of copying. Previews render images, video, audio, PDFs (browser viewer, blob URL with the stored PDF type) and text as text; HTML is never rendered.
+
+**D-052 · Insights show recorded facts only.** No productivity scores. Time allocation shares are of all tracked time in the period, with "not linked" time shown separately so it doesn't inflate the rest; intended shares are per workspace and don't have to add to 100%.
+
+**D-053 · Database Person values stay names, matched to People by exact name.** No migration of existing values; matching names become links and the picker suggests contacts and can add one. Renaming a contact doesn't rewrite old values.
+
 **D-013 · Example workspaces are not seeded.** First run creates one "Personal" workspace with a welcome page and three starter tasks. Business workspaces (Systemly, Bridge, …) are created by the user.

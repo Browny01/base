@@ -6,6 +6,10 @@ export type PlannerView = "day" | "week" | "year";
 export type GoalsView = "tree" | "roadmap";
 export type HabitsView = "today" | "all" | "routines";
 export type JournalFilter = "all" | "entries" | "reviews";
+export type PeopleView = "people" | "organisations" | "followups" | "pipeline";
+export type LearningView = "dashboard" | "skills" | "library";
+export type FinanceView = "overview" | "transactions" | "budgets" | "recurring" | "accounts";
+export type InsightPeriodRoute = "day" | "week" | "month" | "quarter" | "year";
 export type TaskView = "today" | "upcoming" | "anytime" | "someday" | "logbook" | "matrix";
 
 export type Route =
@@ -31,6 +35,14 @@ export type Route =
   | { kind: "databases" }
   | { kind: "database"; id: Id; viewId?: Id }
   | { kind: "record"; id: Id }
+  | { kind: "people"; view?: PeopleView }
+  | { kind: "person"; id: Id }
+  | { kind: "learning"; view?: LearningView }
+  | { kind: "skill"; id: Id }
+  | { kind: "finance"; view?: FinanceView; accountId?: Id }
+  | { kind: "resources"; collection?: string }
+  | { kind: "resource"; id: Id }
+  | { kind: "insights"; period?: InsightPeriodRoute; date?: string }
   | { kind: "module"; id: string };
 
 export const routeKey = (r: Route): string => {
@@ -67,6 +79,22 @@ export const routeKey = (r: Route): string => {
       return `database:${r.id}:${r.viewId ?? ""}`;
     case "record":
       return `record:${r.id}`;
+    case "people":
+      return `people:${r.view ?? "people"}`;
+    case "person":
+      return `person:${r.id}`;
+    case "learning":
+      return `learning:${r.view ?? "dashboard"}`;
+    case "skill":
+      return `skill:${r.id}`;
+    case "finance":
+      return `finance:${r.view ?? "overview"}:${r.accountId ?? ""}`;
+    case "resources":
+      return `resources:${r.collection ?? ""}`;
+    case "resource":
+      return `resource:${r.id}`;
+    case "insights":
+      return `insights:${r.period ?? "week"}:${r.date ?? "today"}`;
     default:
       return r.kind;
   }

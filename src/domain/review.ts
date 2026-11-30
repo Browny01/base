@@ -21,6 +21,10 @@ export interface ReviewSummary {
   mood: number | null;
   energy: number | null;
   entries: number;
+  /** Phase 6: filled in by the store from learning, finance and people. */
+  learning?: { studyMs: number; finished: string[] };
+  money?: { income: number; spending: number; currency: string; formatted: { income: string; spending: string } } | null;
+  people?: { interactions: number; names: string[] };
 }
 
 export interface ReviewInput {
@@ -143,6 +147,11 @@ export function reviewToDoc(s: ReviewSummary): DocNode[] {
   if (s.projects.length) out.push(para("Projects"), list(s.projects.map((p) => `${p.project.name}: ${p.completed} done, ${pct(p.ratio)} overall`)));
   if (s.habits.length) out.push(para("Habits"), list(s.habits.map((h) => `${h.habit.name}: ${h.met}/${h.expected}`)));
   if (s.time.length) out.push(para("Time"), list(s.time.map((t) => `${t.label}: ${hours(t.ms)}`)));
+  if (s.learning && (s.learning.studyMs || s.learning.finished.length)) {
+    out.push(para("Learning"), list([`${hours(s.learning.studyMs)} studied`, ...s.learning.finished.map((f) => `Finished ${f}`)]));
+  }
+  if (s.money) out.push(para(`Money: ${s.money.formatted.income} in · ${s.money.formatted.spending} out`));
+  if (s.people?.interactions) out.push(para(`People: ${s.people.interactions} conversations${s.people.names.length ? ` (${s.people.names.slice(0, 8).join(", ")})` : ""}`));
   if (s.goals.length) {
     out.push(para("Goals"), list(s.goals.map((g) => {
       const notes = g.checkIns.map((c) => c.note).filter(Boolean).join("; ");

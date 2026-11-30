@@ -4,13 +4,19 @@
 |---|---|---|---|
 | Domain + store + adapters | Vitest (+ fake-indexeddb) | `tests/unit/` | `npm test` |
 | End-to-end flows | Playwright (Chromium) | `tests/e2e/app.spec.ts` | `npm run e2e` |
-| Large workspace timing | Playwright | `tests/e2e/perf.spec.ts`, `perf-db.spec.ts` | `npx playwright test perf` |
+| Large workspace timing | Playwright | `tests/e2e/perf.spec.ts`, `perf-db.spec.ts`, `perf-finance.spec.ts` | `npx playwright test perf` |
 | SQLite layer | `cargo test` | `src-tauri/src/db.rs` | `cargo test --manifest-path src-tauri/Cargo.toml` |
 | Visual inspection | Playwright screenshots | `scripts/screenshots.mjs` | `npx vite preview --port 1421 &` then `node scripts/screenshots.mjs <dir>` |
 
 Playwright builds and serves the production bundle (`vite build && vite preview` on :1421). If a preview server is already running on 1421 it is reused — rebuild first or stop it, otherwise tests run against stale code.
 
-## Covered now (Phase 5)
+## Covered now (Phase 6)
+
+- Unit (`phase6.test.ts`): money parsing (separators, negatives, rounding, large values), minor digits, exact conversion through the base currency and missing rates; balances with valuations and cut-offs, cash flow and spending excluding transfers and netting refunds, budgets, net worth with liabilities, recurring normalisation and due dates, CSV column guessing and fingerprints; insights periods, buckets and allocation vs priorities; people and learning helpers; store: ref links both ways, interactions/follow-ups/meeting notes/opportunity → project/organisation delete + undo, roadmap → practice task and study minutes, transfers/recurring/import duplicates, account delete/restore/purge with transactions, file dedupe, review additions, backup import remapping every Phase 6 reference.
+- E2E (`phase6.spec.ts`): people timeline + follow-up + meeting notes + pipeline drag + project; learning levels + practice task in Today + library progress across reload; finance exact balance after transfers, budget, CSV import twice without duplicates; resources dedupe, preview, tags, link, search, palette; insights priorities and hidden cards persist. `perf-finance.spec.ts`: 50k-transaction timings.
+- Visual: `node scripts/phase6-shots.mjs <dir> [dark|light]` (needs `npx vite preview --port 1421`).
+
+## Covered (Phase 5)
 
 - Unit (`phase5.test.ts`): formula engine (precedence, lazy branches, text/list/number functions, DST-safe date maths, rejection of anything outside the language, nesting and step limits); values, type-aware filters (currency in major units, relative dates, multi-select any/all/none), sorts with empties last, multi-value grouping, aggregates, input parsing and type conversion, CSV round-trip with quotes/newlines/injection guard, type inference, export; store: two-way relations with undo and editing from the other side, rollups ignoring deleted records, relations to built-in tasks with percent done, type change converting values in one undo step, deleting a relation property, bulk edit, duplicate, record body pages with synced titles, templates, CSV import new/existing + undo, trash and purge of a database, export → import remapping relation values and targets.
 - `perf-db.test.ts`: 100k-record index, search, filter, formula sort and grouping within budget.

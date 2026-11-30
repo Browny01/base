@@ -2,11 +2,34 @@
 
 # Base
 
-A local-first personal and business operating system: tasks, pages, inbox and — over the coming phases — projects, calendar, goals, habits, journal, databases, learning, finance and people, all in one interconnected app.
+A local-first personal and business operating system. Tasks, documents, projects, calendar, goals, habits, journal, custom databases, people, learning, finance, resources and insights — in one app where everything links to everything else.
 
-Runs as a desktop app (Tauri 2 + SQLite) or in the browser (IndexedDB). No account, no network requests.
+Runs as a desktop app (Tauri 2 + Rust + SQLite) or in the browser (IndexedDB). No account, no cloud, no telemetry. Your data stays on your device.
 
-**Status:** Phases 2.5 (knowledge extras) and 3 (projects, calendar, time) complete. See [docs/PROGRESS.md](docs/PROGRESS.md).
+**Status:** Phases 1–6 complete (foundation, documents, productivity, personal OS, custom databases, additional modules). Next: Phase 7, connectivity. See [docs/PROGRESS.md](docs/PROGRESS.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
+
+<p align="center"><img src="docs/screenshots/finance.png" alt="Finance overview" width="860" /></p>
+
+## What's in it
+
+| Area | Highlights |
+|---|---|
+| **Home & inbox** | Configurable widget dashboard, quick capture from anywhere (`Q`, or a global shortcut on desktop), inbox processing |
+| **Tasks** | Today / Upcoming / Anytime / Someday / Logbook / Eisenhower matrix, recurrence, reminders, dependencies, estimates, bulk edit — all by keyboard |
+| **Pages** | Block editor (TipTap), `[[links]]` and backlinks, tags, templates, synced blocks, embeds, maths, version history, graph view, daily notes |
+| **Projects & time** | Milestones, roadmap, areas, portfolio across workspaces, calendar with time blocking and ICS subscriptions, planner with capacity, timers and focus sessions |
+| **Personal OS** | Goal hierarchy with key results and roll-up progress, life roadmap, habits with streaks and heatmaps, routines, journal with mood/energy, weekly to yearly reviews |
+| **Databases** | 21 property types, two-way relations, rollups, a safe formula language, 8 views (table, board, list, gallery, calendar, timeline, chart, tree), CSV import/export, embeds |
+| **People** | Contacts and organisations, meeting history with note pages, follow-ups, a deal pipeline that turns won deals into projects |
+| **Learning** | Skills, interests and research topics with proficiency levels, roadmaps that generate practice tasks, study sessions, a library of books, courses and more |
+| **Finance** | Accounts, transactions (exact integer money, multi-currency), transfers, budgets, subscriptions, savings goals, net worth history, bank CSV import without duplicates |
+| **Resources** | Drag-and-drop files (stored once, even if added twice), links, code snippets, research notes, previews, tags and collections |
+| **Insights** | Day to year reports on time, tasks, workload, goals, habits, learning, money and mood — and tracked time against the priorities you intended. No made-up productivity scores |
+
+<p align="center">
+  <img src="docs/screenshots/person.png" alt="Contact page" width="420" />
+  <img src="docs/screenshots/learning.png" alt="Learning dashboard" width="420" />
+</p>
 
 ## Run it
 
@@ -36,7 +59,13 @@ windowrulev2 = center, class:^(base)$, title:^(Quick capture)$
 
 ## Keyboard
 
-`⌘K` palette · `⌘P` go to · `Q` capture · `C` new · `G` then `H/I/T/U/P/D/C/O/G/W/L/B/J/A` navigate (home, inbox, today, upcoming, pages, daily note, calendar, projects, graph, planner, goals, habits, journal, databases) · `⌘\` sidebar · `⌘.` inspector · `⌘⇧\` split · `?` all shortcuts. (Ctrl instead of ⌘ on Linux/Windows.)
+`⌘K` palette · `⌘P` go to · `Q` capture · `C` new · `?` all shortcuts · `⌘\` sidebar · `⌘.` inspector · `⌘⇧\` split (Ctrl instead of ⌘ on Linux/Windows).
+
+Go to: `G` then `H` home · `I` inbox · `T` today · `U` upcoming · `P` pages · `D` daily note · `C` calendar · `O` projects · `G` graph · `W` planner · `L` goals · `B` habits · `J` journal · `A` databases · `E` people · `S` learning · `F` finance · `R` resources · `N` insights.
+
+## Privacy
+
+Base makes no network requests unless you add a link preview or a calendar subscription. Data at rest is not encrypted by Base (it relies on your OS and disk encryption); "private" journal entries are hidden, not encrypted. Exchange rates are typed in by you, never fetched. Details in [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Docs
 

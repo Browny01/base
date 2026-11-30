@@ -106,9 +106,17 @@ Specialised tables, shared conventions — not one generic table (spec §12).
 | PropertyDef (on collection) ✓ | id, name, type (21 types), options (select/status with group), currency/decimals/format, max, includeTime, relation {target, reversePropId, limit}, rollup {relationPropId, targetPropId, fn}, formula | 5 |
 | DbRecord ✓ | id, collectionId, values JSON (by property id; relation = id[], currency = minor units, date = `YYYY-MM-DD[THH:mm]`, range = {start,end}), pageId (body, lazy), sortKey | 5 |
 | ViewDef (on collection) ✓ | id, name, type (table/board/list/gallery/calendar/timeline/chart/tree), filters + mode, sorts, groupBy, visible, widths, aggregates, formats, date/end/cover/parent props, chart | 5 |
-| Skill / Interest / Resource | … | 6 |
-| Person / Organisation | … | 6 |
-| Account / Transaction | amount as **integer minor units + currency code** (exact decimal) | 6 |
+| Person ✓ (`people`) | kind (person/organisation), name, orgId, role, email, phone, website, location, categories[], notes, birthday, followUpDate, followUpNote, starred, archivedAt | 6 |
+| Interaction ✓ | personIds[], kind (meeting/call/email/message/note), date, summary, pageId (meeting notes), projectId | 6 |
+| Opportunity ✓ | name, stage (lead → won/lost), personId, orgId, value (minor units) + currency, expectedClose, projectId (when it became a project) | 6 |
+| Skill ✓ | name, kind (skill/interest/topic), level 0–5, targetLevel, priority 1–3, goalId, projectIds[], roadmap [{id, title, done, taskId}], history [{at, level, note}], questions, notes, pageId | 6 |
+| LearningItem ✓ | title, kind (book/course/article/video/podcast/paper/other), status, author, url, skillIds[], progress/total, rating, notes, pageId, startedAt/finishedAt | 6 |
+| Account ✓ | name, type, currency, opening (minor units), valuations [{date, value}], business | 6 |
+| Transaction ✓ | date, amount (**signed integer minor units**), currency, accountId, category, payee, notes, business, projectId, personId, recurringId, transferId, importKey | 6 |
+| Budget ✓ / RecurringItem ✓ / SavingsGoal ✓ | category + monthly amount · name, kind, amount, recurrence, nextDate, active · name, target, accountId or saved, targetDate, goalId | 6 |
+| Resource ✓ | kind (file/link/snippet/note), title, url, attachmentId (SHA-256), fileName, mime, size, content, language, description, tags[], collection, starred | 6 |
+| Task / TimeEntry additions ✓ | task.assigneeId (person), task.skillId (practice); timeEntry.skillId, learningId (study sessions) | 6 |
+| Workspace additions ✓ | finance {baseCurrency, rates (decimal strings)}, insights {priorities by `dim:id`, hidden cards} | 6 |
 
 ### Relationship engine (implemented for links and tags)
 
@@ -125,4 +133,4 @@ Append-only `activity`, written by `commit()`: one row per changed task/page per
 
 ### Schema versions
 
-v7 adds collections and dbRecords; v6 adds goals, habits, habitLogs and routines; v5 adds areas and calendars. v3 adds projects, milestones, events, timeEntries, syncedBlocks and page versions; v4 adds the workspace snapshot cache. IndexedDB v2 and SQLite `user_version` 2 add relations, tags, attachments, activity and the backup index. Both migrate forward in place; v1 data is untouched.
+v8 adds people, interactions, opportunities, skills, learningItems, accounts, transactions, budgets, recurring, savingsGoals and resources; v7 adds collections and dbRecords; v6 adds goals, habits, habitLogs and routines; v5 adds areas and calendars. v3 adds projects, milestones, events, timeEntries, syncedBlocks and page versions; v4 adds the workspace snapshot cache. IndexedDB v2 and SQLite `user_version` 2 add relations, tags, attachments, activity and the backup index. Both migrate forward in place; v1 data is untouched.

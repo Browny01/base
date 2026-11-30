@@ -4,7 +4,11 @@ import type {
   PageVersion, Project, Relation, SyncedBlock, Tag, Task, TableMap, TableName, TimeEntry, Workspace,
   Goal, Habit, HabitLog, JournalKind, Routine,
   BuiltinTarget, Collection, DbRecord, PropertyDef, RecordValues, SelectOption, ViewDef,
+  Account, Budget, Interaction, LearningItem, Opportunity, Person, RecurringItem, Resource, SavingsGoal, Skill, Transaction,
 } from "@/domain/types";
+import { buildFinanceIndex, dueDates, type FinanceIndex, type PlannedTxn, TRANSFER } from "@/domain/finance";
+import { convert as convertMoney, formatMoney, type FxSettings } from "@/domain/money";
+import { lastContactIndex } from "@/domain/people";
 import {
   convertValue, createResolver, isBuiltin, newProperty, newView, parseCsv, planCsvImport, PROPERTY_TYPES, recordTitle, titleProp,
   type BuiltinRecord, type DbContext, type Resolver,
@@ -299,6 +303,7 @@ function notify(changes: Change[]) {
 const ENTITY_OF: Partial<Record<TableName, EntityType>> = {
   tasks: "task", pages: "page", projects: "project", events: "event", goals: "goal", habits: "habit", routines: "routine",
   collections: "collection", dbRecords: "record",
+  people: "person", opportunities: "opportunity", skills: "skill", learningItems: "learning", accounts: "account", resources: "resource",
 };
 /** Silent edits (typing) are logged at most once per entity per window. */
 const SILENT_WINDOW = 10 * 60_000;
@@ -720,6 +725,7 @@ export async function removeTestData() {
   const recs = [...tables.dbRecords.values()].filter((r) => testCollections.has(r.collectionId)).map((r) => r.id);
   for (let s = 0; s < recs.length; s += 5000) await adapter.deleteMany("dbRecords", recs.slice(s, s + 5000));
   await adapter.deleteMany("collections", [...testCollections]);
+  await removeTestFinance();
   await switchWorkspace(wsId(), { fresh: true });
 }
 
@@ -818,7 +824,7 @@ export function deletePageTree(id: Id): number {
 // Trash
 
 /** Restores a record; for pages, also the subpages deleted with it. */
-export type TrashTable = "pages" | "tasks" | "collections" | "dbRecords";
+export type TrashTable = "pages" | "tasks" | "collections" | "dbRecords" | "people" | "opportunities" | "skills" | "learningItems" | "resources" | "accounts";
 
 export function restoreFromTrash(table: TrashTable, id: Id) {
   const rec = getRecord(table, id);
@@ -828,6 +834,13 @@ export function restoreFromTrash(table: TrashTable, id: Id) {
     for (const d of descendantsOf(id)) if (getRecord("pages", d)?.deletedAt === rec.deletedAt) ids.push(d);
   }
   const now = Date.now();
+  const extra: Change[] = [];
+  // An account comes back with the transactions deleted along with it.
+  if (table === "accounts") {
+    for (const t of get().tables.transactions.values()) {
+      if (t.accountId === id && t.deletedAt === rec.deletedAt) extra.push({ table: "transactions", before: t, after: { ...t, deletedAt: null, updatedAt: now } });
+    }
+  }
   const changes: Change[] = ids.map((rid) => {
     const before = getRecord(table, rid)!;
     let after = { ...before, deletedAt: null, updatedAt: now } as AnyRecord;
@@ -838,7 +851,7 @@ export function restoreFromTrash(table: TrashTable, id: Id) {
     }
     return { table, before, after };
   });
-  commit("Restore", changes);
+  commit("Restore", [...changes, ...extra]);
 }
 
 /** Permanently deletes records and every relation that touches them. Not undoable. */
@@ -850,6 +863,8 @@ export function purge(items: Array<{ table: TrashTable; id: Id }>) {
     if (before) changes.push({ table, before, after: null });
     // A database takes its records (and their bodies) with it.
     if (table === "collections") for (const r of get().tables.dbRecords.values()) if (r.collectionId === id) changes.push({ table: "dbRecords", before: r, after: null });
+    // An account takes the transactions deleted with it.
+    if (table === "accounts") for (const t of get().tables.transactions.values()) if (t.accountId === id && t.deletedAt) changes.push({ table: "transactions", before: t, after: null });
   }
   for (const ch of [...changes]) {
     if (ch.table !== "dbRecords") continue;
@@ -870,7 +885,12 @@ export function trashItems() {
   const collections = [...tables.collections.values()].filter((c) => c.deletedAt);
   // Records deleted with their database are listed under it, not one by one.
   const records = [...tables.dbRecords.values()].filter((r) => r.deletedAt && !tables.collections.get(r.collectionId)?.deletedAt);
-  return { pages, tasks, collections, records };
+  const deleted = <T extends TableName>(t: T) => [...tables[t].values()].filter((r) => r.deletedAt) as TableMap[T][];
+  return {
+    pages, tasks, collections, records,
+    people: deleted("people"), opportunities: deleted("opportunities"), skills: deleted("skills"), learningItems: deleted("learningItems"),
+    resources: deleted("resources"), accounts: deleted("accounts"),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -1030,18 +1050,26 @@ export async function exportWorkspaceJson(): Promise<string> {
 
 /** Fields that hold ids of other records and must follow the remap on import. */
 const REF_FIELDS: Partial<Record<TableName, string[]>> = {
-  tasks: ["parentId", "projectId", "milestoneId"],
+  tasks: ["parentId", "projectId", "milestoneId", "assigneeId", "skillId"],
   pages: ["parentId", "projectId", "recordId"],
   projects: ["briefPageId", "areaId", "goalId"],
   milestones: ["projectId"],
   events: ["taskId", "calendarId", "seriesId"],
   areas: ["parentId"],
-  timeEntries: ["taskId", "projectId", "habitId", "goalId"],
+  timeEntries: ["taskId", "projectId", "habitId", "goalId", "skillId", "learningId"],
   relations: ["fromId", "toId"],
   goals: ["parentId"],
   habits: ["goalId"],
   habitLogs: ["habitId"],
   dbRecords: ["collectionId", "pageId"],
+  people: ["orgId"],
+  interactions: ["personIds", "pageId", "projectId"],
+  opportunities: ["personId", "orgId", "projectId"],
+  skills: ["goalId", "projectIds", "pageId"],
+  learningItems: ["skillIds", "pageId"],
+  transactions: ["accountId", "projectId", "personId", "recurringId", "transferId"],
+  recurring: ["accountId", "projectId"],
+  savingsGoals: ["accountId", "goalId"],
 };
 
 /**
@@ -1063,6 +1091,14 @@ export async function importBackupJson(json: string, label = "restored"): Promis
     const stamp = new Date().toISOString().slice(0, 10);
     const ws = await createWorkspace(`${snap.workspace.name} (${label} ${stamp})`);
     if (snap.workspace.home) await updateWorkspace(ws.id, { home: snap.workspace.home });
+    if (snap.workspace.finance) await updateWorkspace(ws.id, { finance: snap.workspace.finance });
+    if (snap.workspace.insights) {
+      const priorities = Object.fromEntries(Object.entries(snap.workspace.insights.priorities).map(([k, v]) => {
+        const [dim, id] = k.split(":");
+        return [`${dim}:${map.get(id ?? "") ?? id}`, v];
+      }));
+      await updateWorkspace(ws.id, { insights: { ...snap.workspace.insights, priorities } });
+    }
     for (const t of TABLES) {
       const rows = (snap[t] ?? []) as AnyRecord[];
       if (!rows.length) continue;
@@ -1071,6 +1107,10 @@ export async function importBackupJson(json: string, label = "restored"): Promis
         for (const f of REF_FIELDS[t] ?? []) {
           const v = out[f];
           if (typeof v === "string") out[f] = map.get(v) ?? v;
+          else if (Array.isArray(v)) out[f] = v.map((x) => (typeof x === "string" ? (map.get(x) ?? x) : x));
+        }
+        if (t === "skills" && Array.isArray(out.roadmap)) {
+          out.roadmap = (out.roadmap as Skill["roadmap"]).map((st) => ({ ...st, taskId: st.taskId ? (map.get(st.taskId) ?? st.taskId) : null }));
         }
         if ((t === "pages" || t === "syncedBlocks") && out.doc) out.doc = remapDocLinks(out.doc as DocNode, map);
         // Relation values (record ids) and relation targets (collection ids) follow the remap too.
@@ -1310,7 +1350,7 @@ export function runningEntry(): TimeEntry | undefined {
 }
 
 /** Starts a timer; a running one is stopped in the same undo step. */
-export function startTimer(opts: { taskId?: Id | null; projectId?: Id | null; note?: string; habitId?: Id | null; goalId?: Id | null } = {}): TimeEntry {
+export function startTimer(opts: { taskId?: Id | null; projectId?: Id | null; note?: string; habitId?: Id | null; goalId?: Id | null; skillId?: Id | null; learningId?: Id | null } = {}): TimeEntry {
   const now = Date.now();
   const changes: Change[] = [];
   const running = runningEntry();
@@ -1319,6 +1359,7 @@ export function startTimer(opts: { taskId?: Id | null; projectId?: Id | null; no
   const entry: TimeEntry = {
     ...base(now), start: now, end: null, note: opts.note ?? "", taskId: opts.taskId ?? null, projectId: opts.projectId ?? task?.projectId ?? null,
     ...(opts.habitId ? { habitId: opts.habitId } : {}), ...(opts.goalId ? { goalId: opts.goalId } : {}),
+    ...(opts.skillId ?? task?.skillId ? { skillId: opts.skillId ?? task?.skillId } : {}), ...(opts.learningId ? { learningId: opts.learningId } : {}),
   };
   changes.push({ table: "timeEntries", before: null, after: entry });
   commit("Start timer", changes);
@@ -1913,7 +1954,7 @@ export function createJournalEntry(kind: JournalKind, date = today(), opts: { pr
 export function reviewSummary(from: string, to: string): ReviewSummary {
   const { tables } = get();
   const gi = goalIndex();
-  return buildReview(
+  const summary = buildReview(
     {
       tasks: tables.tasks.values(), projects: tables.projects.values(), milestones: tables.milestones.values(),
       habits: tables.habits.values(), habitLogs: tables.habitLogs.values(), timeEntries: tables.timeEntries.values(),
@@ -1923,6 +1964,46 @@ export function reviewSummary(from: string, to: string): ReviewSummary {
     },
     from, to, today(),
   );
+  return { ...summary, ...phase6Review(from, to) };
+}
+
+/** Learning, money and people activity for a review period. */
+function phase6Review(from: string, to: string): Pick<ReviewSummary, "learning" | "money" | "people"> {
+  const { tables } = get();
+  const t0 = parseLocalDate(from).getTime();
+  const t1 = parseLocalDate(addDays(to, 1)).getTime();
+  const now = Date.now();
+  let studyMs = 0;
+  for (const e of tables.timeEntries.values()) {
+    if (e.deletedAt || !(e.skillId || e.learningId || (e.taskId && tables.tasks.get(e.taskId)?.skillId))) continue;
+    studyMs += Math.max(0, Math.min(e.end ?? now, t1) - Math.max(e.start, t0));
+  }
+  const finished = [...tables.learningItems.values()].filter((i) => !i.deletedAt && i.finishedAt && i.finishedAt >= from && i.finishedAt <= to).map((i) => i.title);
+  const fx = financeSettings();
+  let income = 0, spending = 0, any = false;
+  for (const tx of financeIndex().all) {
+    if (tx.date < from || tx.date > to || tx.transferId || tx.category === TRANSFER) continue;
+    const v = convertMoney(tx.amount, tx.currency, fx.baseCurrency, fx);
+    if (v === null) continue;
+    any = true;
+    if (v >= 0) income += v;
+    else spending -= v;
+  }
+  const names = new Set<string>();
+  let interactions = 0;
+  for (const i of tables.interactions.values()) {
+    if (i.deletedAt || i.date < from || i.date > to) continue;
+    interactions++;
+    for (const pid of i.personIds) {
+      const p = tables.people.get(pid);
+      if (p && !p.deletedAt) names.add(p.name);
+    }
+  }
+  return {
+    learning: { studyMs, finished },
+    money: any ? { income, spending, currency: fx.baseCurrency, formatted: { income: formatMoney(income, fx.baseCurrency), spending: formatMoney(spending, fx.baseCurrency) } } : null,
+    people: { interactions, names: [...names] },
+  };
 }
 
 /** Hidden from search, the palette, recents and Home. */
@@ -2323,3 +2404,583 @@ export function importCsv(text: string, opts: { name?: string; collectionId?: Id
 }
 
 export const isRecordPage = (p: Page | undefined) => !!p?.recordId;
+
+// ===========================================================================
+// Phase 6: generic references, people, learning, finance, resources, insights
+
+const PALETTE = ["#5e7cf0", "#2fa57a", "#d9822b", "#c2569b", "#7a68e0", "#3497b8", "#c9a227", "#d4504a"];
+
+// ---- References (one relationship engine for every module) --------------------
+
+export interface Ref {
+  type: EntityType;
+  id: Id;
+}
+
+let refCache: { v: number; map: Map<Id, Array<Ref & { relationId: Id }>> } | null = null;
+
+/** Both directions of every `ref` relation, per entity. Rebuilt once per change to relations. */
+function refIndex() {
+  const { versions, tables } = get();
+  if (refCache?.v === versions.relations) return refCache.map;
+  const map = new Map<Id, Array<Ref & { relationId: Id }>>();
+  const add = (k: Id, r: Ref & { relationId: Id }) => (map.get(k) ?? map.set(k, []).get(k)!).push(r);
+  for (const r of tables.relations.values()) {
+    if (r.deletedAt || r.kind !== "ref") continue;
+    add(r.fromId, { type: r.toType, id: r.toId, relationId: r.id });
+    add(r.toId, { type: r.fromType, id: r.fromId, relationId: r.id });
+  }
+  refCache = { v: versions.relations, map };
+  return map;
+}
+
+export const refsOf = (id: Id): Ref[] => refIndex().get(id) ?? [];
+
+export function linkEntities(a: Ref, b: Ref, label = "Link") {
+  if (a.id === b.id || refsOf(a.id).some((r) => r.id === b.id)) return;
+  const now = Date.now();
+  const rel: Relation = { ...base(now), kind: "ref", fromType: a.type, fromId: a.id, toType: b.type, toId: b.id };
+  commit(label, [{ table: "relations", before: null, after: rel }]);
+}
+
+export function unlinkEntities(a: Id, b: Id, label = "Unlink") {
+  const r = refIndex().get(a)?.find((x) => x.id === b);
+  const rel = r ? getRecord("relations", r.relationId) : undefined;
+  if (rel) commit(label, [{ table: "relations", before: rel, after: null }]);
+}
+
+// ---- People and CRM ---------------------------------------------------------------
+
+export function createPerson(input: Partial<Person> & { name: string }): Person {
+  const now = Date.now();
+  const p: Person = {
+    ...base(now), kind: "person", orgId: null, role: "", email: "", phone: "", website: "", location: "", categories: [], notes: "",
+    birthday: null, followUpDate: null, followUpNote: "", starred: false, archivedAt: null, sortKey: now,
+    ...input,
+    name: input.name.trim() || (input.kind === "organisation" ? "Untitled organisation" : "Unnamed"),
+  };
+  commit(p.kind === "organisation" ? "Add organisation" : "Add person", [{ table: "people", before: null, after: p }]);
+  return p;
+}
+
+export function logInteraction(input: Partial<Interaction> & { personIds: Id[] }, opts: { clearFollowUp?: boolean } = {}): Interaction {
+  const now = Date.now();
+  const i: Interaction = { ...base(now), kind: "note", date: today(), summary: "", pageId: null, projectId: null, ...input };
+  const changes: Change[] = [{ table: "interactions", before: null, after: i }];
+  if (opts.clearFollowUp) {
+    for (const pid of i.personIds) {
+      const p = getRecord("people", pid);
+      if (p?.followUpDate && p.followUpDate <= i.date) changes.push({ table: "people", before: p, after: { ...p, followUpDate: null, followUpNote: "", updatedAt: now } });
+    }
+  }
+  commit(`Log ${i.kind}`, changes);
+  return i;
+}
+
+/** A page for an interaction's notes, linked to everyone in it. */
+export function ensureInteractionPage(id: Id): Page | undefined {
+  const i = getRecord("interactions", id);
+  if (!i) return undefined;
+  if (i.pageId) return getRecord("pages", i.pageId);
+  const now = Date.now();
+  const names = i.personIds.map((pid) => getRecord("people", pid)?.name).filter(Boolean).join(", ");
+  const title = `${i.kind === "meeting" ? "Meeting" : i.kind === "call" ? "Call" : "Notes"}${names ? ` with ${names}` : ""} · ${formatLongDate(parseLocalDate(i.date))}`;
+  const doc: DocNode = { type: "doc", content: [
+    { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Notes" }] },
+    { type: "paragraph", content: i.summary ? [{ type: "text", text: i.summary }] : undefined },
+    { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Follow-ups" }] },
+    { type: "taskList", content: [{ type: "taskItem", attrs: { checked: false }, content: [{ type: "paragraph" }] }] },
+  ] };
+  const page: Page = { ...base(now), title, doc, content: docToText(doc), parentId: null, pinned: false, sortKey: now, projectId: i.projectId };
+  const rels: Change[] = i.personIds.map((pid) => ({ table: "relations", before: null, after: { ...base(now), kind: "ref", fromType: "page", fromId: page.id, toType: "person", toId: pid } as Relation }));
+  commit("Add meeting notes", [{ table: "pages", before: null, after: page }, { table: "interactions", before: i, after: { ...i, pageId: page.id, updatedAt: now } }, ...rels]);
+  return page;
+}
+
+/** A follow-up task for a person. */
+export function createFollowUpTask(personId: Id, title: string, dueDate: string | null = null): Task {
+  const p = getRecord("people", personId);
+  return createTask({ title: title.trim() || `Follow up with ${p?.name ?? "contact"}`, dueDate, assigneeId: personId });
+}
+
+export function deletePerson(id: Id) {
+  const p = getRecord("people", id);
+  if (!p) return;
+  const now = Date.now();
+  const changes: Change[] = [{ table: "people", before: p, after: { ...p, deletedAt: now, updatedAt: now } }];
+  // Members of a deleted organisation keep existing, without the organisation.
+  if (p.kind === "organisation") for (const m of get().tables.people.values()) if (m.orgId === id) changes.push({ table: "people", before: m, after: { ...m, orgId: null, updatedAt: now } });
+  commit(p.kind === "organisation" ? "Delete organisation" : "Delete person", changes);
+}
+
+export function createOpportunity(input: Partial<Opportunity> & { name: string }): Opportunity {
+  const now = Date.now();
+  const o: Opportunity = {
+    ...base(now), stage: "lead", personId: null, orgId: null, value: 0, currency: financeSettings().baseCurrency, expectedClose: null, projectId: null, notes: "", sortKey: now,
+    ...input, name: input.name.trim() || "Untitled opportunity",
+  };
+  commit("Add opportunity", [{ table: "opportunities", before: null, after: o }]);
+  return o;
+}
+
+/** Business opportunities become projects: creates the project, links it, marks the deal won. One undo step. */
+export function opportunityToProject(id: Id): Project | undefined {
+  const o = getRecord("opportunities", id);
+  if (!o) return undefined;
+  if (o.projectId && getRecord("projects", o.projectId)) return getRecord("projects", o.projectId);
+  const now = Date.now();
+  const project: Project = {
+    ...base(now), name: o.name, status: "active", priority: 0, color: PALETTE[get().tables.projects.size % PALETTE.length]!,
+    startDate: today(), targetDate: null, briefPageId: null, sortKey: now,
+  };
+  const changes: Change[] = [
+    { table: "projects", before: null, after: project },
+    { table: "opportunities", before: o, after: { ...o, projectId: project.id, stage: "won", updatedAt: now } },
+  ];
+  for (const pid of [o.personId, o.orgId]) if (pid) changes.push({ table: "relations", before: null, after: { ...base(now), kind: "ref", fromType: "project", fromId: project.id, toType: "person", toId: pid } as Relation });
+  commit("Turn opportunity into project", changes);
+  return project;
+}
+
+export interface PeopleIndex {
+  lastContact: Map<Id, string>;
+  interactionsOf: Map<Id, Interaction[]>;
+  membersOf: Map<Id, Person[]>;
+  tasksOf: Map<Id, Task[]>;
+  opportunitiesOf: Map<Id, Opportunity[]>;
+}
+let peopleCache: { pv: number; iv: number; tv: number; ov: number; idx: PeopleIndex } | null = null;
+
+export function peopleIndex(): PeopleIndex {
+  const { versions: v, tables } = get();
+  if (peopleCache && peopleCache.pv === v.people && peopleCache.iv === v.interactions && peopleCache.tv === v.tasks && peopleCache.ov === v.opportunities) return peopleCache.idx;
+  const push = <T>(m: Map<Id, T[]>, k: Id, x: T) => (m.get(k) ?? m.set(k, []).get(k)!).push(x);
+  const interactionsOf = new Map<Id, Interaction[]>();
+  for (const i of tables.interactions.values()) if (!i.deletedAt) for (const pid of i.personIds) push(interactionsOf, pid, i);
+  for (const l of interactionsOf.values()) l.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.createdAt - a.createdAt));
+  const membersOf = new Map<Id, Person[]>();
+  for (const p of tables.people.values()) if (!p.deletedAt && p.orgId) push(membersOf, p.orgId, p);
+  const tasksOf = new Map<Id, Task[]>();
+  for (const t of tables.tasks.values()) if (!t.deletedAt && t.assigneeId) push(tasksOf, t.assigneeId, t);
+  const opportunitiesOf = new Map<Id, Opportunity[]>();
+  for (const o of tables.opportunities.values()) {
+    if (o.deletedAt) continue;
+    if (o.personId) push(opportunitiesOf, o.personId, o);
+    if (o.orgId && o.orgId !== o.personId) push(opportunitiesOf, o.orgId, o);
+  }
+  const idx = { lastContact: lastContactIndex(tables.interactions.values()), interactionsOf, membersOf, tasksOf, opportunitiesOf };
+  peopleCache = { pv: v.people, iv: v.interactions, tv: v.tasks, ov: v.opportunities, idx };
+  return idx;
+}
+
+// ---- Learning, skills and interests ---------------------------------------------
+
+export function createSkill(input: Partial<Skill> & { name: string }): Skill {
+  const now = Date.now();
+  const s: Skill = {
+    ...base(now), kind: "skill", level: 0, targetLevel: 3, priority: 2, goalId: null, projectIds: [], color: PALETTE[get().tables.skills.size % PALETTE.length]!,
+    notes: "", questions: "", roadmap: [], history: [], pageId: null, archivedAt: null, sortKey: now,
+    ...input, name: input.name.trim() || "Untitled",
+  };
+  commit(`Add ${s.kind === "skill" ? "skill" : s.kind === "interest" ? "interest" : "research topic"}`, [{ table: "skills", before: null, after: s }]);
+  return s;
+}
+
+/** Changes the current level and keeps the change in the skill's history. */
+export function setSkillLevel(id: Id, level: number, note = "") {
+  const s = getRecord("skills", id);
+  if (!s || s.level === level) return;
+  patchRecord("skills", id, { level, history: [...s.history, { at: Date.now(), level, note: note.trim() }] }, "Update level");
+}
+
+/** Learning objectives generate practice tasks: one task per roadmap step, linked both ways. */
+export function stepToTask(skillId: Id, stepId: Id, dueDate: string | null = null): Task | undefined {
+  const s = getRecord("skills", skillId);
+  const step = s?.roadmap.find((x) => x.id === stepId);
+  if (!s || !step) return undefined;
+  if (step.taskId) {
+    const t = getRecord("tasks", step.taskId);
+    if (t && !t.deletedAt) return t;
+  }
+  const now = Date.now();
+  const projectId = s.projectIds.find((pid) => getRecord("projects", pid) && !getRecord("projects", pid)!.deletedAt) ?? null;
+  const task: Task = {
+    ...base(now), title: `Practice: ${step.title}`, notes: `From the roadmap for ${s.name}.`, status: "todo", priority: 0, dueDate, startDate: null, someday: false,
+    parentId: null, completedAt: null, sortKey: -now, skillId, projectId,
+  };
+  commit("Create practice task", [
+    { table: "tasks", before: null, after: task },
+    { table: "skills", before: s, after: { ...s, roadmap: s.roadmap.map((x) => (x.id === stepId ? { ...x, taskId: task.id } : x)), updatedAt: now } },
+  ]);
+  return task;
+}
+
+/** A notes page for a skill or a learning item, created on first use. */
+export function ensureLearningPage(table: "skills" | "learningItems", id: Id): Page | undefined {
+  const rec = getRecord(table, id) as Skill | LearningItem | undefined;
+  if (!rec) return undefined;
+  if (rec.pageId && getRecord("pages", rec.pageId) && !getRecord("pages", rec.pageId)!.deletedAt) return getRecord("pages", rec.pageId);
+  const now = Date.now();
+  const title = `${"name" in rec ? rec.name : rec.title} — notes`;
+  const page: Page = { ...base(now), title, doc: { type: "doc", content: [{ type: "paragraph" }] }, content: "", parentId: null, pinned: false, sortKey: now };
+  commit("Create notes", [
+    { table: "pages", before: null, after: page },
+    { table, before: rec, after: { ...rec, pageId: page.id, updatedAt: now } } as Change,
+    { table: "relations", before: null, after: { ...base(now), kind: "ref", fromType: "page", fromId: page.id, toType: table === "skills" ? "skill" : "learning", toId: id } as Relation },
+  ]);
+  return page;
+}
+
+export function createLearningItem(input: Partial<LearningItem> & { title: string }): LearningItem {
+  const now = Date.now();
+  const i: LearningItem = {
+    ...base(now), kind: "book", status: "queued", author: "", url: "", skillIds: [], progress: 0, total: null, rating: null, notes: "", pageId: null,
+    startedAt: null, finishedAt: null, sortKey: now,
+    ...input, title: input.title.trim() || "Untitled",
+  };
+  commit("Add to library", [{ table: "learningItems", before: null, after: i }]);
+  return i;
+}
+
+/** Moving to "in progress" or "finished" stamps the dates. */
+export function setLearningStatus(id: Id, status: LearningItem["status"]) {
+  const i = getRecord("learningItems", id);
+  if (!i || i.status === status) return;
+  const t = today();
+  patchRecord("learningItems", id, {
+    status,
+    startedAt: i.startedAt ?? (status === "active" || status === "done" ? t : null),
+    finishedAt: status === "done" ? t : null,
+    progress: status === "done" && i.total ? i.total : i.progress,
+  }, status === "done" ? "Finish" : "Change status");
+}
+
+export interface LearningIndex {
+  /** Study minutes per skill (all time). */
+  minutesOf: Map<Id, number>;
+  itemsOf: Map<Id, LearningItem[]>;
+  tasksOf: Map<Id, Task[]>;
+}
+let learnCache: { tv: number; lv: number; kv: number; idx: LearningIndex } | null = null;
+
+export function learningIndex(): LearningIndex {
+  const { versions: v, tables } = get();
+  if (learnCache && learnCache.tv === v.timeEntries && learnCache.lv === v.learningItems && learnCache.kv === v.tasks) return learnCache.idx;
+  const minutesOf = new Map<Id, number>();
+  const now = Date.now();
+  for (const e of tables.timeEntries.values()) {
+    if (e.deletedAt) continue;
+    const sid = e.skillId ?? (e.taskId ? tables.tasks.get(e.taskId)?.skillId : null);
+    const ids = new Set<Id>(sid ? [sid] : []);
+    if (e.learningId) for (const k of tables.learningItems.get(e.learningId)?.skillIds ?? []) ids.add(k);
+    for (const k of ids) minutesOf.set(k, (minutesOf.get(k) ?? 0) + ((e.end ?? now) - e.start) / 60_000);
+  }
+  const itemsOf = new Map<Id, LearningItem[]>();
+  for (const i of tables.learningItems.values()) if (!i.deletedAt) for (const k of i.skillIds) (itemsOf.get(k) ?? itemsOf.set(k, []).get(k)!).push(i);
+  const tasksOf = new Map<Id, Task[]>();
+  for (const t of tables.tasks.values()) if (!t.deletedAt && t.skillId) (tasksOf.get(t.skillId) ?? tasksOf.set(t.skillId, []).get(t.skillId)!).push(t);
+  learnCache = { tv: v.timeEntries, lv: v.learningItems, kv: v.tasks, idx: { minutesOf, itemsOf, tasksOf } };
+  return learnCache.idx;
+}
+
+// ---- Finance ----------------------------------------------------------------------
+
+function localeCurrency(): string {
+  try {
+    const region = new Intl.Locale(navigator.language).maximize().region;
+    const byRegion: Record<string, string> = { US: "USD", GB: "GBP", AU: "AUD", CA: "CAD", NZ: "NZD", JP: "JPY", CH: "CHF", IN: "INR", SG: "SGD", CN: "CNY", SE: "SEK", NO: "NOK", DK: "DKK", HK: "HKD", ZA: "ZAR", BR: "BRL", MX: "MXN" };
+    const euro = ["DE", "FR", "ES", "IT", "NL", "IE", "AT", "BE", "PT", "FI", "GR", "LU", "SK", "SI", "EE", "LV", "LT", "MT", "CY", "HR"];
+    if (region && euro.includes(region)) return "EUR";
+    return (region && byRegion[region]) || "USD";
+  } catch {
+    return "USD";
+  }
+}
+
+/** The active workspace's base currency and exchange rates. */
+export function financeSettings(): FxSettings {
+  const { workspaces, activeWorkspaceId } = get();
+  const ws = workspaces.find((w) => w.id === activeWorkspaceId);
+  return ws?.finance ?? { baseCurrency: localeCurrency(), rates: {} };
+}
+
+export async function setFinanceSettings(patch: Partial<FxSettings>) {
+  const id = get().activeWorkspaceId;
+  if (!id) return;
+  await updateWorkspace(id, { finance: { ...financeSettings(), ...patch } });
+}
+
+export function createAccount(input: Partial<Account> & { name: string }): Account {
+  const now = Date.now();
+  const a: Account = {
+    ...base(now), type: "checking", currency: financeSettings().baseCurrency, opening: 0, valuations: [], business: false,
+    color: PALETTE[get().tables.accounts.size % PALETTE.length]!, archivedAt: null, sortKey: now,
+    ...input, name: input.name.trim() || "Account",
+  };
+  commit("Add account", [{ table: "accounts", before: null, after: a }]);
+  return a;
+}
+
+/** Soft-deletes an account with its transactions; restoring brings both back. */
+export function deleteAccount(id: Id) {
+  const a = getRecord("accounts", id);
+  if (!a) return;
+  const now = Date.now();
+  const changes: Change[] = [{ table: "accounts", before: a, after: { ...a, deletedAt: now, updatedAt: now } }];
+  for (const t of get().tables.transactions.values()) if (t.accountId === id && !t.deletedAt) changes.push({ table: "transactions", before: t, after: { ...t, deletedAt: now, updatedAt: now } });
+  commit("Delete account", changes);
+}
+
+export function addValuation(accountId: Id, date: string, value: number) {
+  const a = getRecord("accounts", accountId);
+  if (!a) return;
+  const valuations = [...a.valuations.filter((v) => v.date !== date), { date, value }].sort((x, y) => (x.date < y.date ? -1 : 1));
+  patchRecord("accounts", accountId, { valuations }, "Update value");
+}
+
+export function createTransaction(input: Partial<Transaction> & { amount: number }): Transaction {
+  const now = Date.now();
+  const acc = input.accountId ? getRecord("accounts", input.accountId) : undefined;
+  const t: Transaction = {
+    ...base(now), date: today(), currency: acc?.currency ?? financeSettings().baseCurrency, accountId: null, category: "", payee: "", notes: "",
+    business: acc?.business ?? false, projectId: null, personId: null, recurringId: null, transferId: null,
+    ...input,
+  };
+  commit(t.amount >= 0 ? "Add income" : "Add expense", [{ table: "transactions", before: null, after: t }]);
+  return t;
+}
+
+/** Edits a transaction; transfers keep both halves in step (date and mirrored amount). */
+export function updateTransaction(id: Id, patch: Partial<Transaction>, label = "Edit transaction") {
+  const t = getRecord("transactions", id);
+  if (!t) return;
+  const now = Date.now();
+  const changes: Change[] = [{ table: "transactions", before: t, after: { ...t, ...patch, updatedAt: now } }];
+  const other = t.transferId ? getRecord("transactions", t.transferId) : undefined;
+  if (other && (patch.date !== undefined || patch.amount !== undefined)) {
+    const mirror: Partial<Transaction> = {};
+    if (patch.date !== undefined) mirror.date = patch.date;
+    if (patch.amount !== undefined && other.currency === t.currency) mirror.amount = -patch.amount;
+    changes.push({ table: "transactions", before: other, after: { ...other, ...mirror, updatedAt: now } });
+  }
+  commit(label, changes);
+}
+
+/** Deletes transactions (and the other half of transfers). Undoable. */
+export function deleteTransactions(ids: Id[]) {
+  const now = Date.now();
+  const all = new Set(ids);
+  for (const id of ids) {
+    const o = getRecord("transactions", id)?.transferId;
+    if (o) all.add(o);
+  }
+  const changes: Change[] = [];
+  for (const id of all) {
+    const t = getRecord("transactions", id);
+    if (t && !t.deletedAt) changes.push({ table: "transactions", before: t, after: { ...t, deletedAt: now, updatedAt: now } });
+  }
+  commit(changes.length > 1 ? `Delete ${changes.length} transactions` : "Delete transaction", changes);
+}
+
+/** Moves money between accounts: two linked transactions that don't count as income or spending. */
+export function createTransfer(fromId: Id, toId: Id, amount: number, date = today(), receivedAmount?: number) {
+  const from = getRecord("accounts", fromId);
+  const to = getRecord("accounts", toId);
+  if (!from || !to || fromId === toId || amount <= 0) return;
+  const now = Date.now();
+  const outId = newId(now);
+  const inId = newId(now + 1);
+  const common = { workspaceId: wsId(), createdAt: now, updatedAt: now, deletedAt: null, date, category: TRANSFER, notes: "", business: false, projectId: null, personId: null, recurringId: null };
+  const out: Transaction = { ...common, id: outId, amount: -amount, currency: from.currency, accountId: fromId, payee: `To ${to.name}`, transferId: inId };
+  const inn: Transaction = { ...common, id: inId, amount: receivedAmount ?? amount, currency: to.currency, accountId: toId, payee: `From ${from.name}`, transferId: outId };
+  commit("Transfer", [{ table: "transactions", before: null, after: out }, { table: "transactions", before: null, after: inn }]);
+}
+
+/** Adds imported rows to an account, skipping rows already imported (same fingerprint in the same account). */
+export function importTransactions(rows: PlannedTxn[], accountId: Id | null, currency: string): { added: number; duplicates: number } {
+  const now = Date.now();
+  const existing = new Set<string>();
+  for (const t of get().tables.transactions.values()) if (!t.deletedAt && t.importKey && t.accountId === accountId) existing.add(t.importKey);
+  const acc = accountId ? getRecord("accounts", accountId) : undefined;
+  const changes: Change[] = [];
+  let duplicates = 0;
+  rows.forEach((r, i) => {
+    if (existing.has(r.importKey)) return void duplicates++;
+    existing.add(r.importKey);
+    const t: Transaction = {
+      id: newId(now + i), workspaceId: wsId(), createdAt: now, updatedAt: now, deletedAt: null, date: r.date, amount: r.amount, currency, accountId,
+      category: r.category, payee: r.payee, notes: r.notes, business: acc?.business ?? false, projectId: null, personId: null, recurringId: null, transferId: null,
+      importKey: r.importKey,
+    };
+    changes.push({ table: "transactions", before: null, after: t });
+  });
+  commit(`Import ${changes.length} transactions`, changes);
+  return { added: changes.length, duplicates };
+}
+
+export function setBudget(category: string, amount: number, currency = financeSettings().baseCurrency) {
+  const existing = [...get().tables.budgets.values()].find((b) => !b.deletedAt && b.category === category);
+  if (existing) {
+    if (amount <= 0) commit("Remove budget", [{ table: "budgets", before: existing, after: { ...existing, deletedAt: Date.now(), updatedAt: Date.now() } }]);
+    else patchRecord("budgets", existing.id, { amount, currency }, "Edit budget");
+    return;
+  }
+  if (amount <= 0) return;
+  const b: Budget = { ...base(), category, amount, currency };
+  commit("Add budget", [{ table: "budgets", before: null, after: b }]);
+}
+
+export function createRecurring(input: Partial<RecurringItem> & { name: string; amount: number }): RecurringItem {
+  const now = Date.now();
+  const r: RecurringItem = {
+    ...base(now), kind: input.amount >= 0 ? "income" : "subscription", currency: financeSettings().baseCurrency, accountId: null, category: "",
+    recurrence: { freq: "monthly", interval: 1, from: "due" }, nextDate: today(), active: true, business: false, projectId: null, url: "", notes: "",
+    ...input, name: input.name.trim() || "Untitled",
+  };
+  commit("Add recurring item", [{ table: "recurring", before: null, after: r }]);
+  return r;
+}
+
+/** Records every due occurrence up to `upTo` as transactions and moves the next date on. One undo step. */
+export function postRecurring(ids: Id[], upTo = today()): number {
+  const now = Date.now();
+  const changes: Change[] = [];
+  let n = 0;
+  for (const id of ids) {
+    const r = getRecord("recurring", id);
+    if (!r || r.deletedAt || !r.active) continue;
+    const dates = dueDates(r, upTo);
+    if (!dates.length) continue;
+    for (const date of dates) {
+      changes.push({ table: "transactions", before: null, after: {
+        id: newId(now + n), workspaceId: wsId(), createdAt: now, updatedAt: now, deletedAt: null, date, amount: r.amount, currency: r.currency, accountId: r.accountId,
+        category: r.category || (r.kind === "subscription" ? "Subscriptions" : ""), payee: r.name, notes: "", business: r.business, projectId: r.projectId, personId: null,
+        recurringId: r.id, transferId: null,
+      } as Transaction });
+      n++;
+    }
+    const last = dates[dates.length - 1]!;
+    const next = nextOccurrenceAfter(r, last);
+    changes.push({ table: "recurring", before: r, after: { ...r, nextDate: next, active: r.recurrence.until && next > r.recurrence.until ? false : r.active, updatedAt: now } });
+  }
+  commit(n === 1 ? "Record payment" : `Record ${n} payments`, changes);
+  return n;
+}
+
+const nextOccurrenceAfter = (r: RecurringItem, after: string) => nextOccurrence(r.recurrence, r.nextDate, after);
+
+export function createSavingsGoal(input: Partial<SavingsGoal> & { name: string; target: number }): SavingsGoal {
+  const g: SavingsGoal = {
+    ...base(), currency: financeSettings().baseCurrency, accountId: null, saved: 0, targetDate: null, goalId: null, color: PALETTE[get().tables.savingsGoals.size % PALETTE.length]!,
+    ...input, name: input.name.trim() || "Savings goal",
+  };
+  commit("Add savings goal", [{ table: "savingsGoals", before: null, after: g }]);
+  return g;
+}
+
+let finCache: { v: number; idx: FinanceIndex } | null = null;
+/** Transactions by account and newest first, rebuilt once per change to transactions. */
+export function financeIndex(): FinanceIndex {
+  const { versions, tables } = get();
+  if (finCache?.v === versions.transactions) return finCache.idx;
+  finCache = { v: versions.transactions, idx: buildFinanceIndex(tables.transactions.values()) };
+  return finCache.idx;
+}
+
+/** `count` transactions in a "[test] Account", for performance testing. */
+export async function generateTestFinance(count: number) {
+  if (!adapter) return;
+  const workspaceId = wsId();
+  const now = Date.now();
+  const acc: Account = { ...base(now), name: "[test] Account", type: "checking", currency: financeSettings().baseCurrency, opening: 500_000, valuations: [], business: false, color: PALETTE[0]!, archivedAt: null, sortKey: now };
+  await adapter.putMany("accounts", [acc]);
+  const cats = ["Groceries", "Dining", "Transport", "Software", "Housing", "Utilities", "Shopping", "Salary"];
+  const payees = ["Market", "Café", "Metro", "Cloud host", "Landlord", "Power co", "Store", "Employer"];
+  const t0 = today();
+  for (let start = 0; start < count; start += 5000) {
+    const batch: Transaction[] = [];
+    for (let i = start; i < Math.min(count, start + 5000); i++) {
+      const k = i % cats.length;
+      batch.push({
+        id: newId(now - i - 3_000_000), workspaceId, createdAt: now - i, updatedAt: now - i, deletedAt: null, date: addDays(t0, -Math.floor(i / 12)),
+        amount: k === 7 ? 420_000 : -(((i * 7919) % 15_000) + 150), currency: acc.currency, accountId: acc.id, category: cats[k]!, payee: `[test] ${payees[k]} ${i % 50}`,
+        notes: "", business: false, projectId: null, personId: null, recurringId: null, transferId: null,
+      });
+    }
+    await adapter.putMany("transactions", batch);
+  }
+  await switchWorkspace(workspaceId, { fresh: true });
+}
+
+/** Removes generated finance data ("[test] " accounts and their transactions). */
+export async function removeTestFinance() {
+  if (!adapter) return;
+  const { tables } = get();
+  const accs = new Set([...tables.accounts.values()].filter((a) => a.name.startsWith("[test] ")).map((a) => a.id));
+  const txns = [...tables.transactions.values()].filter((t) => t.accountId && accs.has(t.accountId)).map((t) => t.id);
+  for (let s = 0; s < txns.length; s += 5000) await adapter.deleteMany("transactions", txns.slice(s, s + 5000));
+  await adapter.deleteMany("accounts", [...accs]);
+}
+
+// ---- Resources --------------------------------------------------------------------
+
+export function createResource(input: Partial<Resource> & { kind: Resource["kind"] }): Resource {
+  const now = Date.now();
+  const r: Resource = {
+    ...base(now), title: "", url: "", attachmentId: null, fileName: "", mime: "", size: 0, content: "", language: "", description: "", tags: [], collection: "",
+    starred: false, sortKey: now, ...input,
+  };
+  if (!r.title.trim()) r.title = r.fileName || r.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "") || "Untitled";
+  commit(r.kind === "file" ? "Add file" : r.kind === "link" ? "Add link" : r.kind === "snippet" ? "Add snippet" : "Add note", [{ table: "resources", before: null, after: r }]);
+  return r;
+}
+
+/**
+ * Stores files as content-addressed attachments and adds a resource for each.
+ * A file that's already in the library (same bytes) isn't added twice.
+ */
+export async function addResourceFiles(files: File[], extra: Partial<Resource> = {}): Promise<{ added: Resource[]; existing: Resource[] }> {
+  const added: Resource[] = [];
+  const existing: Resource[] = [];
+  const now = Date.now();
+  const byAttachment = new Map<string, Resource>();
+  for (const r of get().tables.resources.values()) if (!r.deletedAt && r.attachmentId) byAttachment.set(r.attachmentId, r);
+  const changes: Change[] = [];
+  for (const [i, f] of files.entries()) {
+    const id = await saveAttachment(f);
+    const dupe = byAttachment.get(id);
+    if (dupe) {
+      existing.push(dupe);
+      continue;
+    }
+    const r: Resource = {
+      ...base(now + i), kind: "file", title: f.name.replace(/\.[^.]+$/, "") || f.name, url: "", attachmentId: id, fileName: f.name, mime: f.type || "application/octet-stream",
+      size: f.size, content: "", language: "", description: "", tags: [], collection: "", starred: false, sortKey: now + i, ...extra,
+    };
+    byAttachment.set(id, r);
+    added.push(r);
+    changes.push({ table: "resources", before: null, after: r });
+  }
+  commit(added.length === 1 ? "Add file" : `Add ${added.length} files`, changes);
+  return { added, existing };
+}
+
+/** Reads an attachment's bytes (for previews of text files). */
+export async function attachmentText(id: string, max = 200_000): Promise<string | null> {
+  const a = await adapter?.getAttachment(id);
+  if (!a) return null;
+  return new TextDecoder().decode(a.bytes.slice(0, max));
+}
+
+// ---- Insights -----------------------------------------------------------------------
+
+export function insightsSettings(): NonNullable<Workspace["insights"]> {
+  const { workspaces, activeWorkspaceId } = get();
+  return workspaces.find((w) => w.id === activeWorkspaceId)?.insights ?? { priorities: {}, hidden: [] };
+}
+
+export async function setInsightsSettings(patch: Partial<NonNullable<Workspace["insights"]>>) {
+  const id = get().activeWorkspaceId;
+  if (!id) return;
+  await updateWorkspace(id, { insights: { ...insightsSettings(), ...patch } });
+}

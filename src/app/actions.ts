@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   ArrowLeft, ArrowRight, Columns2, Download, FilePlus, Focus, Inbox, Keyboard, Moon, PanelLeft, PanelRight,
   Plus, Settings, Sun, SunMoon, Undo2, Redo2, X, Zap, Trash2, Archive, NotebookPen, Waypoints, CalendarDays, FolderKanban, FileStack, Timer,
-  Target, Repeat, ListChecks, BookOpenText, Database, Rows3,
+  Target, Repeat, ListChecks, BookOpenText, Database, Rows3, Users, GraduationCap, Wallet, Library, BarChart3, Receipt, Upload,
 } from "lucide-react";
 import {
   focusedTab, currentRoute, goBack, goForward, navigate, openTab, setAppearance, toggleFocusMode,
@@ -80,6 +80,12 @@ export async function downloadExport() {
   toast({ title: "Workspace exported", description: a.download, tone: "success" });
 }
 
+/** Navigates, then asks the view to start its "new" composer. */
+function newIn(route: Route) {
+  navigate(route);
+  requestAnimationFrame(() => window.dispatchEvent(new CustomEvent("base:new", { cancelable: true })));
+}
+
 export function getCommands(): Command[] {
   return [
     { id: "capture", label: "Quick capture", group: "Create", icon: Zap, shortcut: "capture", keywords: "inbox note idea", run: openCapture },
@@ -147,6 +153,21 @@ export function getCommands(): Command[] {
       id: `new-record-${c.id}`, label: `New record in ${c.name}`, group: "Create" as const, icon: Rows3, keywords: "add row entry",
       run: () => navigate({ kind: "record" as const, id: createRecord(c.id).id }),
     })),
+    { id: "people", label: "Open people", group: "Navigate", icon: Users, shortcut: "go-people", keywords: "contacts crm clients", run: () => navigate({ kind: "people" }) },
+    { id: "follow-ups", label: "Open follow-ups", group: "Navigate", icon: Users, keywords: "contacts reminders crm", run: () => navigate({ kind: "people", view: "followups" }) },
+    { id: "pipeline", label: "Open pipeline", group: "Navigate", icon: Users, keywords: "crm deals opportunities leads sales", run: () => navigate({ kind: "people", view: "pipeline" }) },
+    { id: "new-person", label: "New person", group: "Create", icon: Users, keywords: "contact add crm", run: () => newIn({ kind: "people" }) },
+    { id: "learning", label: "Open learning", group: "Navigate", icon: GraduationCap, shortcut: "go-learning", keywords: "skills study courses books", run: () => navigate({ kind: "learning" }) },
+    { id: "library", label: "Open reading list", group: "Navigate", icon: GraduationCap, keywords: "library books courses learning", run: () => navigate({ kind: "learning", view: "library" }) },
+    { id: "new-skill", label: "New skill or interest", group: "Create", icon: GraduationCap, keywords: "learning study topic", run: () => newIn({ kind: "learning", view: "skills" }) },
+    { id: "finance", label: "Open finance", group: "Navigate", icon: Wallet, shortcut: "go-finance", keywords: "money budget spending net worth", run: () => navigate({ kind: "finance" }) },
+    { id: "transactions", label: "Open transactions", group: "Navigate", icon: Receipt, keywords: "money expenses income", run: () => navigate({ kind: "finance", view: "transactions" }) },
+    { id: "new-transaction", label: "New transaction", group: "Create", icon: Receipt, keywords: "expense income money add", run: () => newIn({ kind: "finance", view: "transactions" }) },
+    { id: "budgets", label: "Open budgets", group: "Navigate", icon: Wallet, keywords: "money spending limits", run: () => navigate({ kind: "finance", view: "budgets" }) },
+    { id: "subscriptions", label: "Open subscriptions and recurring", group: "Navigate", icon: Wallet, keywords: "bills recurring money", run: () => navigate({ kind: "finance", view: "recurring" }) },
+    { id: "resources", label: "Open resources", group: "Navigate", icon: Library, shortcut: "go-resources", keywords: "files bookmarks pdf links library", run: () => navigate({ kind: "resources" }) },
+    { id: "new-link", label: "Save a link", group: "Create", icon: Upload, keywords: "bookmark url resource", run: () => newIn({ kind: "resources" }) },
+    { id: "insights", label: "Open insights", group: "Navigate", icon: BarChart3, shortcut: "go-insights", keywords: "analytics reports stats time allocation", run: () => navigate({ kind: "insights" }) },
     { id: "stop-timer", label: "Stop timer", group: "General", icon: Timer, keywords: "time tracking", run: () => stopTimer() },
     { id: "trash", label: "Open trash", group: "Navigate", icon: Trash2, keywords: "deleted restore bin", run: () => navigate({ kind: "trash" }) },
     { id: "backup", label: "Back up now", group: "Data", icon: Archive, keywords: "snapshot save", run: () => void createBackup("manual").then(() => toast({ title: "Backup created", tone: "success" })) },

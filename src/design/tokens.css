@@ -88,6 +88,15 @@
   --db-embed-max: 440px;
   --db-tint: 9%;
 
+  /* ---- Phase 6 modules ------------------------------------------------- */
+  --avatar: 24px;
+  --avatar-lg: 44px;
+  --chart-h: 168px;
+  --chart-bar-max: 28px;
+  --resource-card: 232px;
+  --resource-thumb: 132px;
+  --mod-table-max: 1180px;
+
   /* ---- Motion -------------------------------------------------------- */
   --dur-press: 80ms;
   --dur-hover: 100ms;

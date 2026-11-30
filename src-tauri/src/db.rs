@@ -12,6 +12,8 @@ use std::path::Path;
 const TABLES: &[&str] = &[
     "tasks", "pages", "captures", "relations", "tags", "projects", "milestones", "events", "timeEntries", "syncedBlocks",
     "areas", "calendars", "goals", "habits", "habitLogs", "routines", "collections", "dbRecords",
+    "people", "interactions", "opportunities", "skills", "learningItems", "accounts", "transactions", "budgets", "recurring",
+    "savingsGoals", "resources",
 ];
 
 /// Ordered, append-only migrations. Index + 1 is the schema version.
@@ -201,6 +203,95 @@ const MIGRATIONS: &[&str] = &[
         data TEXT NOT NULL
      );
      CREATE INDEX dbRecords_workspace ON dbRecords(workspace_id);",
+    // v8: people, learning, finance, resources
+    "CREATE TABLE people (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX people_workspace ON people(workspace_id);
+     CREATE TABLE interactions (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX interactions_workspace ON interactions(workspace_id);
+     CREATE TABLE opportunities (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX opportunities_workspace ON opportunities(workspace_id);
+     CREATE TABLE skills (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX skills_workspace ON skills(workspace_id);
+     CREATE TABLE learningItems (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX learningItems_workspace ON learningItems(workspace_id);
+     CREATE TABLE accounts (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX accounts_workspace ON accounts(workspace_id);
+     CREATE TABLE transactions (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX transactions_workspace ON transactions(workspace_id);
+     CREATE TABLE budgets (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX budgets_workspace ON budgets(workspace_id);
+     CREATE TABLE recurring (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX recurring_workspace ON recurring(workspace_id);
+     CREATE TABLE savingsGoals (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX savingsGoals_workspace ON savingsGoals(workspace_id);
+     CREATE TABLE resources (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        data TEXT NOT NULL
+     );
+     CREATE INDEX resources_workspace ON resources(workspace_id);",
 ];
 
 pub struct Db {
@@ -485,7 +576,8 @@ mod tests {
     #[test]
     fn v3_tables_and_page_versions() {
         let mut db = Db::open_in_memory().unwrap();
-        for t in ["projects", "milestones", "events", "timeEntries", "syncedBlocks", "areas", "calendars", "goals", "habits", "habitLogs", "routines", "collections", "dbRecords"] {
+        for t in ["projects", "milestones", "events", "timeEntries", "syncedBlocks", "areas", "calendars", "goals", "habits", "habitLogs", "routines", "collections", "dbRecords",
+            "people", "interactions", "opportunities", "skills", "learningItems", "accounts", "transactions", "budgets", "recurring", "savingsGoals", "resources"] {
             db.put_many(t, &[task(&format!("{t}1"), "w")]).unwrap();
             assert_eq!(db.count(t, "w").unwrap(), 1, "{t}");
         }

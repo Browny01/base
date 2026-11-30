@@ -22,6 +22,9 @@
 - **Private journal entries** are kept out of the search index, command palette, recents, the Pages list and Home, and their previews are blurred. They are stored like everything else and are **not encrypted**; the Settings → Journal page says so.
 - **Database formulas** run in a restricted interpreter (no `eval`/`Function`, no member access, fixed function allowlist, length/nesting/step limits); a formula can only read its own record's properties.
 - **Database values:** URL values become links only for `http(s)` (bare domains get `https://`), open with `noopener noreferrer`; emails use `mailto:`. File values are stored locally as attachments and open as `blob:` URLs. CSV import parses text only; CSV export neutralises formula-injection prefixes. Files in records never leave the device.
+- **Finance** has no bank connections and fetches no exchange rates; rates are typed in. Money is stored as integers and imported CSVs are parsed as text.
+- **Resources:** files are stored content-addressed like other attachments. Previews: images/video/audio from `blob:` URLs; PDFs in an iframe whose `blob:` URL carries the stored `application/pdf` type (the desktop CSP adds `frame-src blob:` and `media-src blob:` for this); text files are shown as plain text. HTML files are never rendered. Links are opened only for `http(s)` addresses, with `noopener,noreferrer`; Base never fetches a saved link.
+- **People** stay in the workspace they were created in; nothing is synced or shared. Contact details are stored like other records (not encrypted).
 - **Data at rest** is **not encrypted** — it relies on OS account and disk encryption. Base makes no encryption claims.
 - **Secrets:** none exist yet. `.env*` is git-ignored.
 

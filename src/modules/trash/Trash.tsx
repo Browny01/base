@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { CircleCheck, Database, FileText, Rows3, RotateCcw, Trash2 } from "lucide-react";
+import { CircleCheck, Database, FileText, GraduationCap, Handshake, Library, Rows3, RotateCcw, Trash2, User, Wallet } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { Button, Dialog, EmptyState, IconButton } from "@/design/ui";
 import { purge, restoreFromTrash, trashItems, useData, type TrashTable } from "@/data/store";
 import { recordTitle } from "@/domain/database";
@@ -7,6 +8,11 @@ import { formatRelativeTime } from "@/domain/dates";
 import { toast } from "@/state/toasts";
 import { PaneBody, PaneHeader } from "@/app/shell/Pane";
 import { pageTitle } from "@/app/routeMeta";
+
+const ICONS: Partial<Record<TrashTable, LucideIcon>> = {
+  pages: FileText, collections: Database, dbRecords: Rows3, people: User, opportunities: Handshake, skills: GraduationCap, learningItems: GraduationCap,
+  resources: Library, accounts: Wallet,
+};
 
 type Item = { table: TrashTable; id: string; title: string; deletedAt: number; sub?: string };
 
@@ -18,10 +24,12 @@ export default function TrashView({ scrollKey }: { scrollKey: string }) {
   const cv = useData((s) => s.versions.collections);
   const rv = useData((s) => s.versions.dbRecords);
   const collections = useData((s) => s.tables.collections);
+  // Phase 6 tables.
+  const v6 = useData((s) => [s.versions.people, s.versions.opportunities, s.versions.skills, s.versions.learningItems, s.versions.resources, s.versions.accounts].join(":"));
   const [confirm, setConfirm] = useState<Item[] | null>(null);
 
   const items = useMemo(() => {
-    const { pages: ps, tasks, collections: cs, records } = trashItems();
+    const { pages: ps, tasks, collections: cs, records, people, opportunities, skills, learningItems, resources, accounts } = trashItems();
     // A deleted subpage shown alongside its deleted parent is noise: list only the top of each deleted subtree.
     const deleted = new Set(ps.map((p) => p.id));
     const out: Item[] = [
@@ -32,9 +40,15 @@ export default function TrashView({ scrollKey }: { scrollKey: string }) {
         const c = collections.get(r.collectionId);
         return { table: "dbRecords" as const, id: r.id, title: c ? recordTitle(c, r) : "", deletedAt: r.deletedAt!, sub: c ? `in ${c.name}` : undefined };
       }),
+      ...people.map((p) => ({ table: "people" as const, id: p.id, title: p.name, deletedAt: p.deletedAt!, sub: p.kind === "organisation" ? "Organisation" : "Person" })),
+      ...opportunities.map((o) => ({ table: "opportunities" as const, id: o.id, title: o.name, deletedAt: o.deletedAt!, sub: "Opportunity" })),
+      ...skills.map((x) => ({ table: "skills" as const, id: x.id, title: x.name, deletedAt: x.deletedAt!, sub: "Skill" })),
+      ...learningItems.map((x) => ({ table: "learningItems" as const, id: x.id, title: x.title, deletedAt: x.deletedAt!, sub: "Library" })),
+      ...resources.map((x) => ({ table: "resources" as const, id: x.id, title: x.title, deletedAt: x.deletedAt!, sub: "Resource" })),
+      ...accounts.map((x) => ({ table: "accounts" as const, id: x.id, title: x.name, deletedAt: x.deletedAt!, sub: "Account and its transactions" })),
     ];
     return out.sort((a, b) => b.deletedAt - a.deletedAt);
-  }, [pv, tv, pages, cv, rv, collections]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pv, tv, pages, cv, rv, collections, v6]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const purgeWithSubtree = (list: Item[]) => {
     const all: Array<{ table: TrashTable; id: string }> = [];
@@ -68,14 +82,17 @@ export default function TrashView({ scrollKey }: { scrollKey: string }) {
       <PaneBody scrollKey={scrollKey}>
         {!items.length ? (
           <EmptyState icon={Trash2} title="Trash is empty">
-            Deleted pages, tasks, databases and records stay here until you delete them permanently.
+            Deleted pages, tasks, databases, records, people, skills, resources and accounts stay here until you delete them permanently.
           </EmptyState>
         ) : (
           <div className="trash-list">
             <p className="trash-note muted">Items stay in the trash until you delete them permanently. Restoring a page brings back its subpages.</p>
             {items.map((it) => (
               <div key={it.id} className="trash-row">
-                {it.table === "pages" ? <FileText strokeWidth={1.75} /> : it.table === "collections" ? <Database strokeWidth={1.75} /> : it.table === "dbRecords" ? <Rows3 strokeWidth={1.75} /> : <CircleCheck strokeWidth={1.75} />}
+                {(() => {
+                  const Icon: LucideIcon = ICONS[it.table] ?? CircleCheck;
+                  return <Icon strokeWidth={1.75} />;
+                })()}
                 <span className="truncate grow">{it.title || "Untitled"}</span>
                 {it.sub && <span className="faint truncate">{it.sub}</span>}
                 <span className="faint trash-time">{formatRelativeTime(it.deletedAt)}</span>

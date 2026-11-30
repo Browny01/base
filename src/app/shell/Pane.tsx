@@ -30,6 +30,14 @@ const JournalView = lazy(() => import("@/modules/journal/JournalView"));
 const DatabasesView = lazy(() => import("@/modules/databases/DatabasesList"));
 const DatabaseView = lazy(() => import("@/modules/databases/DatabaseView"));
 const RecordView = lazy(() => import("@/modules/databases/RecordView"));
+const PeopleView = lazy(() => import("@/modules/people/PeopleView"));
+const PersonView = lazy(() => import("@/modules/people/PersonView"));
+const LearningView = lazy(() => import("@/modules/learning/LearningView"));
+const SkillView = lazy(() => import("@/modules/learning/SkillView"));
+const FinanceView = lazy(() => import("@/modules/finance/FinanceView"));
+const ResourcesView = lazy(() => import("@/modules/resources/ResourcesView"));
+const ResourceView = lazy(() => import("@/modules/resources/ResourceView"));
+const InsightsView = lazy(() => import("@/modules/insights/InsightsView"));
 
 interface PaneCtx {
   pane: PaneId;
@@ -115,6 +123,22 @@ function RouteView({ route, scrollKey }: { route: Route; scrollKey: string }) {
       return <DatabaseView id={route.id} viewId={route.viewId} scrollKey={scrollKey} />;
     case "record":
       return <RecordView id={route.id} scrollKey={scrollKey} />;
+    case "people":
+      return <PeopleView view={route.view ?? "people"} scrollKey={scrollKey} />;
+    case "person":
+      return <PersonView id={route.id} scrollKey={scrollKey} />;
+    case "learning":
+      return <LearningView view={route.view ?? "dashboard"} scrollKey={scrollKey} />;
+    case "skill":
+      return <SkillView id={route.id} scrollKey={scrollKey} />;
+    case "finance":
+      return <FinanceView view={route.view ?? "overview"} accountId={route.accountId} scrollKey={scrollKey} />;
+    case "resources":
+      return <ResourcesView collection={route.collection} scrollKey={scrollKey} />;
+    case "resource":
+      return <ResourceView id={route.id} scrollKey={scrollKey} />;
+    case "insights":
+      return <InsightsView period={route.period ?? "week"} date={route.date} scrollKey={scrollKey} />;
   }
 }
 

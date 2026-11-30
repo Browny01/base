@@ -241,6 +241,8 @@ export function Sidebar() {
 
   const taskVersion = useData((s) => s.versions.tasks);
   const captureVersion = useData((s) => s.versions.captures);
+  // Recent entries show titles of people, skills and resources; re-render when they change.
+  useData((s) => s.versions.people + s.versions.skills + s.versions.resources + s.versions.goals + s.versions.habits);
   const todayCount = useMemo(() => {
     const t = today();
     let n = 0;

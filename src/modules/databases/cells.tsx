@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { AlertTriangle, Check, FileText, Paperclip, Plus, Star, Upload, X } from "lucide-react";
 import {
-  attachmentUrl, createRecord, getRecord, recordsOf, saveAttachment, setPropertyOptions, setRecordValue, useData,
+  attachmentUrl, createPerson, createRecord, getRecord, recordsOf, saveAttachment, setPropertyOptions, setRecordValue, useData,
 } from "@/data/store";
 import {
   BUILTIN_LABEL, formatValue, isBuiltin, liveRelationIds, optionById, OPTION_COLORS, parseInput, PROPERTY_TYPES, recordTitle, relationTitle,
@@ -107,9 +107,16 @@ export function CellValue({ p, r, res, wrap }: { p: PropertyDef; r: DbRecord; re
     case "person":
       return (
         <span className="db-chips">
-          {(Array.isArray(v) ? (v as string[]) : []).map((n) => (
-            <span key={n} className="db-person"><span className="db-avatar" aria-hidden>{n.slice(0, 1).toUpperCase()}</span>{n}</span>
-          ))}
+          {(Array.isArray(v) ? (v as string[]) : []).map((n) => {
+            const contact = personByName(n);
+            return contact ? (
+              <button key={n} className="db-person db-person-link" title={`Open ${n}`} onClick={(e) => (e.stopPropagation(), navigate({ kind: "person", id: contact.id }))}>
+                <span className="db-avatar" aria-hidden>{n.slice(0, 1).toUpperCase()}</span>{n}
+              </button>
+            ) : (
+              <span key={n} className="db-person"><span className="db-avatar" aria-hidden>{n.slice(0, 1).toUpperCase()}</span>{n}</span>
+            );
+          })}
         </span>
       );
     case "relation": {
@@ -355,7 +362,9 @@ function PersonEditor({ c, p, value, onChange }: { c: Collection; p: PropertyDef
   const people = Array.isArray(value) ? (value as string[]) : [];
   const [q, setQ] = useState("");
   const known = useMemo(() => {
+    // Contacts from People first, then names already used in this property.
     const s = new Set<string>();
+    for (const x of useData.getState().tables.people.values()) if (!x.deletedAt && !x.archivedAt && x.kind === "person") s.add(x.name);
     for (const r of recordsOf(c.id)) for (const n of (Array.isArray(r.values[p.id]) ? (r.values[p.id] as string[]) : [])) s.add(n);
     return [...s].sort((a, b) => a.localeCompare(b));
   }, [c.id, p.id]);
@@ -388,7 +397,7 @@ function PersonEditor({ c, p, value, onChange }: { c: Collection; p: PropertyDef
           {suggestions.map((n) => <button key={n} className="menu-item" onClick={() => add(n)}><span className="db-avatar" aria-hidden>{n.slice(0, 1).toUpperCase()}</span>{n}</button>)}
         </div>
       )}
-      <p className="db-picker-note faint">People are names for now. They link to contacts once the People module arrives.</p>
+      <p className="db-picker-note faint">Names that match someone in People link to their contact page.{q.trim() && !personByName(q.trim()) && <> <button className="home-more" onClick={() => (createPerson({ name: q.trim() }), add(q))}>Add “{q.trim()}” to People</button></>}</p>
     </div>
   );
 }
@@ -597,3 +606,10 @@ export function openRecord(id: Id, opts: { newTab?: boolean } = {}) {
   navigate({ kind: "record", id }, opts);
 }
 
+
+/** The live contact with exactly this name (people, not organisations). */
+function personByName(name: string) {
+  const n = name.trim().toLowerCase();
+  for (const x of useData.getState().tables.people.values()) if (!x.deletedAt && x.kind === "person" && x.name.trim().toLowerCase() === n) return x;
+  return undefined;
+}

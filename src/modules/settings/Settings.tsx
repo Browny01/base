@@ -6,7 +6,7 @@ import {
   type Density, type MotionPref, type TextSize, type ThemePref,
 } from "@/state/ui";
 import {
-  useData, updateWorkspace, generateTestData, generateTestDatabase, removeTestData, switchWorkspace, createWorkspace,
+  useData, updateWorkspace, generateTestData, generateTestDatabase, generateTestFinance, removeTestData, switchWorkspace, createWorkspace,
   createBackup, listBackups, deleteBackup, restoreBackup, importBackupJson,
 } from "@/data/store";
 import type { BackupMeta } from "@/domain/types";
@@ -285,6 +285,11 @@ function DataSettings() {
         <Row label="Generate a large database" description="Adds a [test] Orders database with 100,000 records and a formula column.">
           <Button size="sm" disabled={!!busy} onClick={() => run("Generate test database", async () => void (await generateTestDatabase(100_000)))}>
             {busy === "Generate test database" ? "Generating…" : "Generate"}
+          </Button>
+        </Row>
+        <Row label="Generate large finances" description="Adds a [test] Account with 50,000 transactions.">
+          <Button size="sm" disabled={!!busy} onClick={() => run("Generate test finance", async () => void (await generateTestFinance(50_000)))}>
+            {busy === "Generate test finance" ? "Generating…" : "Generate"}
           </Button>
         </Row>
         <Row label="Remove test data" description="Deletes every [test] record in this workspace.">

@@ -26,6 +26,12 @@ import { HabitCheck, streakLabel } from "../habits/habitUi";
 import { Ring, pctLabel } from "../goals/goalUi";
 import { Scale } from "../journal/JournalBar";
 import { newEntry, openReview } from "../journal/journalActions";
+import { financeIndex, financeSettings, learningIndex } from "@/data/store";
+import { cashFlow, spendingByCategory, monthOf } from "@/domain/finance";
+import { formatMoney } from "@/domain/money";
+import { itemRatio, prioritiseSkills } from "@/domain/learning";
+import { Avatar } from "../people/peopleUi";
+import { LevelDots } from "../learning/learningUi";
 
 // ---------------------------------------------------------------------------
 // Registry and presets
@@ -52,14 +58,17 @@ const WIDGETS: WidgetDef[] = [
   { type: "goals", title: "Goal progress", render: () => <GoalsWidget /> },
   { type: "journal", title: "Journal", render: () => <JournalWidget /> },
   { type: "review", title: "Weekly review", render: () => <ReviewWidget /> },
+  { type: "followups", title: "Follow-ups", render: () => <FollowUpsWidget /> },
+  { type: "learning", title: "Learning", render: () => <LearningWidget /> },
+  { type: "money", title: "Money this month", render: () => <MoneyWidget /> },
 ];
 const widgetDef = (t: string) => WIDGETS.find((w) => w.type === t);
 
 const w = (type: string, span: 1 | 2 = 1): HomeWidget => ({ id: type, type, span });
 export const PRESETS: Record<string, { label: string; widgets: HomeWidget[] }> = {
   today: { label: "Today", widgets: [w("today"), w("agenda"), w("inbox"), w("daily"), w("deadlines", 2)] },
-  personal: { label: "Personal", widgets: [w("today"), w("habits"), w("journal"), w("goals"), w("pinned"), w("recent")] },
-  business: { label: "Business", widgets: [w("projects", 2), w("deadlines"), w("agenda"), w("today"), w("time")] },
+  personal: { label: "Personal", widgets: [w("today"), w("habits"), w("journal"), w("goals"), w("learning"), w("pinned"), w("recent")] },
+  business: { label: "Business", widgets: [w("projects", 2), w("deadlines"), w("agenda"), w("followups"), w("money"), w("today"), w("time")] },
   weekly: { label: "Weekly review", widgets: [w("review", 2), w("week", 2), w("goals"), w("habits"), w("projects"), w("time")] },
 };
 
@@ -690,6 +699,103 @@ function ReviewWidget() {
             </button>
           ))}
         </div>
+      )}
+    </>
+  );
+}
+
+// ---- Phase 6 widgets ---------------------------------------------------------------
+
+function FollowUpsWidget() {
+  const people = useData((s) => s.tables.people);
+  useData((s) => s.versions.people);
+  const t = today();
+  const soon = addDays(t, 7);
+  const list = [...people.values()]
+    .filter((p) => !p.deletedAt && !p.archivedAt && p.followUpDate && p.followUpDate <= soon)
+    .sort((a, b) => (a.followUpDate! < b.followUpDate! ? -1 : 1))
+    .slice(0, 6);
+  return (
+    <>
+      <Head title="Follow-ups" count={list.length} onMore={() => navigate({ kind: "people", view: "followups" })} moreLabel="People" />
+      {list.length ? (
+        <div className="home-list">
+          {list.map((p) => (
+            <button key={p.id} className="home-link" onClick={() => navigate({ kind: "person", id: p.id })}>
+              <Avatar person={p} />
+              <span className="truncate grow">{p.name}{p.followUpNote && <span className="faint"> · {p.followUpNote}</span>}</span>
+              <span className="faint tabular" data-tone={p.followUpDate! < t ? "danger" : undefined}>{formatDueDate(p.followUpDate!, t)}</span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="home-empty">No one to follow up with this week.</div>
+      )}
+    </>
+  );
+}
+
+function LearningWidget() {
+  const skills = useData((s) => s.tables.skills);
+  const items = useData((s) => s.tables.learningItems);
+  useData((s) => s.versions.skills);
+  useData((s) => s.versions.learningItems);
+  useData((s) => s.versions.timeEntries);
+  const idx = learningIndex();
+  const top = prioritiseSkills([...skills.values()].filter((s) => !s.deletedAt && !s.archivedAt)).slice(0, 3);
+  const active = [...items.values()].filter((i) => !i.deletedAt && i.status === "active").slice(0, 3);
+  return (
+    <>
+      <Head title="Learning" onMore={() => navigate({ kind: "learning" })} moreLabel="Dashboard" />
+      {top.length || active.length ? (
+        <div className="home-list">
+          {top.map((s) => (
+            <button key={s.id} className="home-link" onClick={() => navigate({ kind: "skill", id: s.id })}>
+              <span className="tag-dot" style={{ background: s.color }} />
+              <span className="truncate grow">{s.name}</span>
+              <LevelDots level={s.level} target={s.targetLevel} color={s.color} label={s.name} />
+              <span className="faint tabular">{Math.round((idx.minutesOf.get(s.id) ?? 0) / 60)} h</span>
+            </button>
+          ))}
+          {active.map((i) => {
+            const r = itemRatio(i);
+            return (
+              <button key={i.id} className="home-link" onClick={() => navigate({ kind: "learning", view: "library" })}>
+                <span className="truncate grow">{i.title}</span>
+                {r !== null && <ProgressBar ratio={r} />}
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="home-empty">No skills yet. <button className="home-more" onClick={() => navigate({ kind: "learning", view: "skills" })}>Add one <ArrowRight size={12} /></button></div>
+      )}
+    </>
+  );
+}
+
+function MoneyWidget() {
+  useData((s) => s.versions.transactions);
+  useData((s) => s.workspaces);
+  const fx = financeSettings();
+  const t = today();
+  const month = monthOf(t);
+  const idx = financeIndex();
+  const flow = cashFlow(idx.all, [month], fx).flows[0]!;
+  const top = spendingByCategory(idx.all, `${month}-01`, t, fx).rows.slice(0, 4);
+  return (
+    <>
+      <Head title="Money this month" onMore={() => navigate({ kind: "finance" })} moreLabel="Finance" />
+      {idx.all.length ? (
+        <div className="home-list">
+          <div className="home-link"><span className="grow">In</span><span className="tabular">{formatMoney(flow.income, fx.baseCurrency)}</span></div>
+          <div className="home-link"><span className="grow">Out</span><span className="tabular">{formatMoney(flow.expense, fx.baseCurrency)}</span></div>
+          {top.map((c) => (
+            <div key={c.category} className="home-link"><span className="grow faint truncate">{c.category}</span><span className="tabular faint">{formatMoney(c.amount, fx.baseCurrency)}</span></div>
+          ))}
+        </div>
+      ) : (
+        <div className="home-empty">No transactions yet. <button className="home-more" onClick={() => navigate({ kind: "finance", view: "transactions" })}>Add one <ArrowRight size={12} /></button></div>
       )}
     </>
   );

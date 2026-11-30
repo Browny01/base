@@ -21,6 +21,10 @@ export interface Workspace {
   name: string;
   /** Per-workspace Home layout. */
   home?: { preset: string; widgets: HomeWidget[] };
+  /** Phase 6: base currency and manual exchange rates (decimal strings: 1 unit of the code = rate units of the base). */
+  finance?: { baseCurrency: string; rates: Record<string, string> };
+  /** Phase 6: intended share of tracked time per key (`project:<id>`, `area:<id>`, `goal:<id>`, `skill:<id>`), in percent; and which Insights cards are shown. */
+  insights?: { priorities: Record<string, number>; hidden: string[] };
   /** Hex colour used for the workspace mark. */
   color: string;
   sortKey: number;
@@ -61,6 +65,10 @@ export interface Task extends EntityBase {
   /** Epoch ms. Fires while Base is running. */
   remindAt?: Timestamp | null;
   estimateMin?: number | null;
+  /** Phase 6: who the task is for (a person in People). */
+  assigneeId?: Id | null;
+  /** Phase 6: practice task for a skill. */
+  skillId?: Id | null;
 }
 
 /** Date-based recurrence. Dates repeat on the calendar, so DST never shifts them. */
@@ -127,10 +135,13 @@ export interface DocNode {
   marks?: Array<{ type: string; attrs?: Record<string, unknown> }>;
 }
 
-export type EntityType = "task" | "page" | "capture" | "tag" | "project" | "event" | "goal" | "habit" | "routine" | "collection" | "record";
+export type EntityType =
+  | "task" | "page" | "capture" | "tag" | "project" | "event" | "goal" | "habit" | "routine" | "collection" | "record"
+  | "person" | "interaction" | "opportunity" | "skill" | "learning" | "account" | "transaction" | "resource";
 /** link: wiki-link/mention · tag: entity tagged with a tag. */
 /** link: wiki-link · tag: tagged with · blocks: task `from` blocks task `to`. */
-export type RelationKind = "link" | "tag" | "blocks";
+/** ref: a manual association between any two entities (resources ↔ projects, people ↔ pages, …). */
+export type RelationKind = "link" | "tag" | "blocks" | "ref";
 
 /** Generic edge between any two entities. Backlinks are reverse lookups. */
 export interface Relation extends EntityBase {
@@ -228,6 +239,9 @@ export interface TimeEntry extends EntityBase {
   /** Phase 4: duration habits log tracked minutes when the timer stops. */
   habitId?: Id | null;
   goalId?: Id | null;
+  /** Phase 6: study sessions. */
+  skillId?: Id | null;
+  learningId?: Id | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -455,6 +469,208 @@ export interface SyncedBlock extends EntityBase {
   content: string;
 }
 
+// ---------------------------------------------------------------------------
+// Phase 6: people, learning, finance, resources
+
+export type PersonKind = "person" | "organisation";
+
+export interface Person extends EntityBase {
+  kind: PersonKind;
+  name: string;
+  /** People: the organisation they belong to. */
+  orgId: Id | null;
+  role: string;
+  email: string;
+  phone: string;
+  website: string;
+  location: string;
+  /** Relationship categories: built-in (Personal, Client, Lead, …) or custom. */
+  categories: string[];
+  notes: string;
+  birthday: LocalDate | null;
+  followUpDate: LocalDate | null;
+  followUpNote: string;
+  starred: boolean;
+  archivedAt: Timestamp | null;
+  sortKey: number;
+}
+
+export type InteractionKind = "meeting" | "call" | "email" | "message" | "note";
+
+/** Meeting history and contact notes. Meeting notes can live in a page. */
+export interface Interaction extends EntityBase {
+  personIds: Id[];
+  kind: InteractionKind;
+  date: LocalDate;
+  summary: string;
+  pageId: Id | null;
+  projectId: Id | null;
+}
+
+export type OpportunityStage = "lead" | "qualified" | "proposal" | "negotiation" | "won" | "lost";
+
+export interface Opportunity extends EntityBase {
+  name: string;
+  stage: OpportunityStage;
+  personId: Id | null;
+  orgId: Id | null;
+  /** Integer minor units. */
+  value: number;
+  currency: string;
+  expectedClose: LocalDate | null;
+  /** Set when the opportunity became a project. */
+  projectId: Id | null;
+  notes: string;
+  sortKey: number;
+}
+
+export type SkillKind = "skill" | "interest" | "topic";
+
+export interface SkillStep {
+  id: Id;
+  title: string;
+  done: boolean;
+  /** Practice task generated from this step. */
+  taskId: Id | null;
+}
+
+export interface Skill extends EntityBase {
+  name: string;
+  kind: SkillKind;
+  /** 0 (none) … 5 (expert). */
+  level: number;
+  targetLevel: number;
+  /** 1 high · 2 medium · 3 low. */
+  priority: 1 | 2 | 3;
+  goalId: Id | null;
+  projectIds: Id[];
+  color: string;
+  notes: string;
+  /** Research questions / learning objectives, one per line. */
+  questions: string;
+  roadmap: SkillStep[];
+  /** Level changes over time. */
+  history: Array<{ at: Timestamp; level: number; note: string }>;
+  pageId: Id | null;
+  archivedAt: Timestamp | null;
+  sortKey: number;
+}
+
+export type LearningKind = "book" | "course" | "article" | "video" | "podcast" | "paper" | "other";
+export type LearningStatus = "queued" | "active" | "done" | "dropped";
+
+export interface LearningItem extends EntityBase {
+  title: string;
+  kind: LearningKind;
+  status: LearningStatus;
+  author: string;
+  url: string;
+  skillIds: Id[];
+  /** Pages, lessons or minutes done, out of `total`. */
+  progress: number;
+  total: number | null;
+  rating: number | null;
+  notes: string;
+  pageId: Id | null;
+  startedAt: LocalDate | null;
+  finishedAt: LocalDate | null;
+  sortKey: number;
+}
+
+export type AccountType = "cash" | "checking" | "savings" | "credit" | "investment" | "property" | "loan" | "other";
+
+export interface Account extends EntityBase {
+  name: string;
+  type: AccountType;
+  currency: string;
+  /** Balance before the first transaction, in minor units. */
+  opening: number;
+  /** Manual valuations (investments, property). The latest one on or before a date wins over transactions. */
+  valuations: Array<{ date: LocalDate; value: number }>;
+  business: boolean;
+  color: string;
+  archivedAt: Timestamp | null;
+  sortKey: number;
+}
+
+export interface Transaction extends EntityBase {
+  date: LocalDate;
+  /** Signed integer minor units in the account's currency: + money in, − money out. */
+  amount: number;
+  currency: string;
+  accountId: Id | null;
+  category: string;
+  payee: string;
+  notes: string;
+  business: boolean;
+  projectId: Id | null;
+  personId: Id | null;
+  recurringId: Id | null;
+  /** The other half of a transfer between accounts. Transfers aren't income or spending. */
+  transferId: Id | null;
+  /** Fingerprint from a CSV import, so re-importing the same file doesn't duplicate rows. */
+  importKey?: string | null;
+}
+
+export interface Budget extends EntityBase {
+  category: string;
+  /** Monthly limit in minor units of `currency`. */
+  amount: number;
+  currency: string;
+}
+
+export type RecurringKind = "subscription" | "bill" | "income";
+
+export interface RecurringItem extends EntityBase {
+  name: string;
+  kind: RecurringKind;
+  /** Signed minor units, like transactions. */
+  amount: number;
+  currency: string;
+  accountId: Id | null;
+  category: string;
+  recurrence: Recurrence;
+  nextDate: LocalDate;
+  active: boolean;
+  business: boolean;
+  projectId: Id | null;
+  url: string;
+  notes: string;
+}
+
+export interface SavingsGoal extends EntityBase {
+  name: string;
+  target: number;
+  currency: string;
+  /** Progress follows this account's balance; otherwise `saved`. */
+  accountId: Id | null;
+  saved: number;
+  targetDate: LocalDate | null;
+  goalId: Id | null;
+  color: string;
+}
+
+export type ResourceKind = "file" | "link" | "snippet" | "note";
+
+export interface Resource extends EntityBase {
+  kind: ResourceKind;
+  title: string;
+  url: string;
+  /** Content-addressed attachment (SHA-256); identical files are stored once. */
+  attachmentId: string | null;
+  fileName: string;
+  mime: string;
+  size: number;
+  /** Snippet code or note text. */
+  content: string;
+  language: string;
+  description: string;
+  tags: string[];
+  collection: string;
+  starred: boolean;
+  sortKey: number;
+}
+
 export interface TableMap {
   tasks: Task;
   pages: Page;
@@ -474,9 +690,23 @@ export interface TableMap {
   routines: Routine;
   collections: Collection;
   dbRecords: DbRecord;
+  people: Person;
+  interactions: Interaction;
+  opportunities: Opportunity;
+  skills: Skill;
+  learningItems: LearningItem;
+  accounts: Account;
+  transactions: Transaction;
+  budgets: Budget;
+  recurring: RecurringItem;
+  savingsGoals: SavingsGoal;
+  resources: Resource;
 }
 export type TableName = keyof TableMap;
-export const TABLES: TableName[] = ["tasks", "pages", "captures", "relations", "tags", "projects", "milestones", "events", "timeEntries", "syncedBlocks", "areas", "calendars", "goals", "habits", "habitLogs", "routines", "collections", "dbRecords"];
+export const TABLES: TableName[] = ["tasks", "pages", "captures", "relations", "tags", "projects", "milestones", "events", "timeEntries", "syncedBlocks", "areas", "calendars", "goals", "habits", "habitLogs", "routines", "collections", "dbRecords",
+  "people", "interactions", "opportunities", "skills", "learningItems", "accounts", "transactions", "budgets", "recurring", "savingsGoals", "resources"];
+/** Tables added in Phase 6 (schema v8). */
+export const PHASE6_TABLES: TableName[] = ["people", "interactions", "opportunities", "skills", "learningItems", "accounts", "transactions", "budgets", "recurring", "savingsGoals", "resources"];
 
 /** Snapshot of a page, stored outside the live tables. */
 export interface PageVersion {

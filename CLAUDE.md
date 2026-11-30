@@ -10,7 +10,7 @@ Full product spec: `docs/PRODUCT.md`. Don't reload it unless the task needs prod
 - `npm run desktop:dev` — Tauri desktop app (needs Rust + WebKitGTK on Linux)
 - `npm run typecheck` · `npm test` (Vitest) · `npm run e2e` (Playwright, builds first)
 - `cargo test --manifest-path src-tauri/Cargo.toml` — SQLite layer tests
-- `node scripts/editor-shots.mjs <dir> [dark|light]` / `node scripts/phase3-shots.mjs` / `node scripts/phase3b-shots.mjs <dir> [dark|light]` / `node scripts/phase4-shots.mjs <dir> [dark|light]` / `node scripts/phase5-shots.mjs <dir> [dark|light]` — drive the editor / projects, calendar, embeds, graph, Home for screenshots
+- `node scripts/editor-shots.mjs <dir> [dark|light]` / `node scripts/phase3-shots.mjs` / `node scripts/phase3b-shots.mjs <dir> [dark|light]` / `node scripts/phase4-shots.mjs <dir> [dark|light]` / `node scripts/phase5-shots.mjs <dir> [dark|light]` / `node scripts/phase6-shots.mjs <dir> [dark|light]` (preview on localhost:1421) — drive the editor / projects, calendar, embeds, graph, Home for screenshots
 - `node scripts/screenshots.mjs <dir>` — light/dark screenshots of key screens (needs `npx vite preview --port 1421` running)
 
 ## Layout
@@ -35,6 +35,9 @@ Full product spec: `docs/PRODUCT.md`. Don't reload it unless the task needs prod
 - Don't wrap button groups or several controls in `<label>`; it labels the first button. Use a div + span and `aria-label`s.
 - Private journal pages (`page.private`) must stay out of search, palette, recents and Home lists.
 - Database values: read computed values (formula, rollup, times) through `dbResolver()` / `useResolver()`, never by re-evaluating in a view; record body pages (`page.recordId`) stay out of the Pages list and sidebar.
+- Money is integer minor units; parse with `parseMoney`, show with `formatMoney`, convert with `convert` (`src/domain/money.ts`). Never use floats for money.
+- Manual links between any two entities use `linkEntities` / `refsOf` (`kind: "ref"` relations); show them with `LinksPanel`.
+- Phase 6 modules share `src/modules/common/` (`modules.css`, `ui6.tsx`, `entities.tsx`, `MiniTasks.tsx`); base `.input` is full width, so inline rows must size inputs explicitly.
 - Never add a CSS class that may collide with library internals (`.vlist` broke KaTeX); prefer specific names.
 - Derived per-row data must come from a cached index (see `subtaskStats`), never a scan inside a row selector.
 - Lists that can grow past a few hundred rows must be virtualised (`@tanstack/react-virtual`).

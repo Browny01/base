@@ -385,3 +385,5 @@ button.db-record-value:hover, .db-record-value[data-state="open"] { background: 
   .db-home-row { grid-template-columns: 32px minmax(0, 1fr) 80px; }
   .db-home-views, .db-home-time { display: none; }
 }
+.db-person-link { cursor: pointer; }
+.db-person-link:hover { color: var(--fg-accent); }

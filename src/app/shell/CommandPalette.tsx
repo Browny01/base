@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as RDialog from "@radix-ui/react-dialog";
-import { CircleCheck, Clock, CornerDownLeft, Database, FileSearch, FileText, FolderKanban, Hash, Repeat, Rows3, Search, Target, Trash2 } from "lucide-react";
+import { Building2, CircleCheck, Clock, CornerDownLeft, Database, FileSearch, FileText, FolderKanban, GraduationCap, Hash, Library, Repeat, Rows3, Search, Target, Trash2, User } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useUi, navigate, openTab } from "@/state/ui";
 import { collectionIndex, useData } from "@/data/store";
@@ -30,7 +30,7 @@ interface Item {
   score?: number;
 }
 
-const GROUP_ORDER = ["Recent", "Navigate", "Create", "Projects", "Goals", "Habits", "Databases", "Pages", "Records", "Content", "Tags", "Tasks", "Layout", "Appearance", "Data", "General"];
+const GROUP_ORDER = ["Recent", "Navigate", "Create", "Projects", "People", "Goals", "Habits", "Learning", "Databases", "Pages", "Records", "Resources", "Content", "Tags", "Tasks", "Layout", "Appearance", "Data", "General"];
 const PER_GROUP = 8;
 
 function Highlight({ text, indices }: { text: string; indices?: number[] }): ReactNode {
@@ -165,6 +165,27 @@ function PaletteBody({ mode, onClose }: { mode: "all" | "goto"; onClose: () => v
       if (c.deletedAt) continue;
       const m = fuzzyMatch(q, c.name);
       if (m) out.push({ id: `collection:${c.id}`, label: c.name, group: "Databases", icon: Database, route: { kind: "database", id: c.id }, score: m.score + 45, indices: m.indices });
+    }
+    for (const p of tables.people.values()) {
+      if (p.deletedAt) continue;
+      const m = fuzzyMatch(q, p.name);
+      if (m) out.push({ id: `person:${p.id}`, label: p.name, sub: p.kind === "organisation" ? "Organisation" : p.role || undefined, group: "People", icon: p.kind === "organisation" ? Building2 : User, route: { kind: "person", id: p.id }, score: m.score + 40, indices: m.indices });
+    }
+    for (const sk of tables.skills.values()) {
+      if (sk.deletedAt) continue;
+      const m = fuzzyMatch(q, sk.name);
+      if (m) out.push({ id: `skill:${sk.id}`, label: sk.name, group: "Learning", icon: GraduationCap, route: { kind: "skill", id: sk.id }, score: m.score + 35, indices: m.indices });
+    }
+    for (const li of tables.learningItems.values()) {
+      if (li.deletedAt) continue;
+      const m = fuzzyMatch(q, li.title);
+      if (m) out.push({ id: `learning:${li.id}`, label: li.title, sub: li.author || "Library", group: "Learning", icon: GraduationCap, route: { kind: "learning", view: "library" }, score: m.score + 10, indices: m.indices });
+    }
+    for (const r of tables.resources.values()) {
+      if (r.deletedAt) continue;
+      const tm = fuzzyMatch(q, r.title);
+      const m = tm ?? (r.fileName ? fuzzyMatch(q, r.fileName) : null);
+      if (m) out.push({ id: `resource:${r.id}`, label: r.title, sub: r.collection || r.kind, group: "Resources", icon: Library, route: { kind: "resource", id: r.id }, score: m.score + 20, indices: tm ? tm.indices : [] });
     }
     // Record titles: one pass over the cached per-database index, capped like pages.
     let recordHits = 0;

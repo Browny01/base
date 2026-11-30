@@ -83,6 +83,20 @@ Remaining over-target item: entering Anytime with 40k open tasks (~230 ms, sort 
 
 Search reads a cached per-record text index (records are immutable objects, so a `WeakMap` per collection invalidates itself); numbers, dates and formulas are left out of search because formatting 100k of them per keystroke cost 4.3 s. Remaining over-target: sorting 100k records by a formula (~0.2 s of evaluation) and opening a 100k table (~0.4 s).
 
+## Phase 6 additions (2026-11-30, same machine, 50k transactions)
+
+`tests/e2e/perf-finance.spec.ts` generates 50k transactions (Settings → Data → Developer → Generate large finances).
+
+| Measurement | Result |
+|---|---|
+| Finance overview (net worth, 12-month cash flow, categories, budgets) | 0.38 s |
+| Transaction list (virtualised, 34 rows in the DOM) | 0.09 s |
+| Search payees | 0.05 s |
+| Insights, year view (all cards) | 0.9 s |
+| Reload until the finance overview shows | 0.58 s |
+
+The finance index (transactions by account, newest first, category list) is rebuilt once per change to transactions; people, learning and reference indexes follow the same per-table-version pattern. Insights recomputes when any source table changes; the year view is the slowest path (one pass over every source table).
+
 ## Practices in place
 
 - Per-record subscriptions (rows) + per-table version counters (lists): an edit re-renders one row.
