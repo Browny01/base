@@ -20,7 +20,11 @@ serde_json = "1"
 base64 = "0.22"
 tauri-plugin-single-instance = "2"
 tauri-plugin-notification = "2"
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "stream"] }
+# TLS is configured explicitly in `net.rs` (rustls + aws-lc-rs, hybrid X25519MLKEM768 key exchange),
+# so reqwest must not pick a provider itself.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-manual-roots-no-provider", "gzip", "stream"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
+webpki-roots = "1"
 futures-util = "0.3"
 tokio = { version = "1", features = ["net"] }
 
@@ -29,6 +33,7 @@ tauri-plugin-global-shortcut = "2"
 
 [dev-dependencies]
 tempfile = "3"
+tokio = { version = "1", features = ["rt", "macros"] }
 
 [profile.release]
 codegen-units = 1
