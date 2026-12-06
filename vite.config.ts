@@ -17,7 +17,7 @@ const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), 
  */
 export function cspMeta(html: string): string {
   const hashes = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map(
-    (m) => `'sha256-${createHash("sha256").update(m[1]).digest("base64")}'`,
+    (m) => `'sha256-${createHash("sha256").update(m[1] ?? "").digest("base64")}'`,
   );
   const csp = [
     "default-src 'self'",
