@@ -110,3 +110,11 @@ Desktop: tray icon (Open, Quick capture, Quit); closing the window hides to the 
 - Reference apps were not inspected live (UI_REFERENCES.md).
 - Modules other than Home/Inbox/Tasks/Pages/Settings are placeholders.
 - Tauri desktop not yet tested on macOS.
+
+
+## Security hardening (branch `security/pqc-hardening`)
+
+- Desktop TLS: hybrid X25519MLKEM768 key exchange via rustls + aws-lc-rs (D-054). Rust tests: 10 pass, plus 1 ignored live-handshake test that passes when run.
+- SSRF: public addresses can't redirect or rebind to private ones; fetch_text now covered (D-055).
+- Owner-only data directory and backups on Unix; `openExternal` for all external links; CSP meta for the web build (D-057).
+- Inventory, provider-controlled items and recommendations: `docs/SECURITY.md`.
