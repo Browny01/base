@@ -22,7 +22,13 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-notification = "2"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "stream"] }
 futures-util = "0.3"
-tokio = { version = "1", features = ["net"] }
+tokio = { version = "1", features = ["net", "rt", "sync", "time", "macros", "process", "io-util"] }
+# Agent board (src/agents): HTTP server, token RNG/HMAC, constant-time compare. All were already in Cargo.lock.
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+ring = "0.17"
+subtle = "2"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-global-shortcut = "2"

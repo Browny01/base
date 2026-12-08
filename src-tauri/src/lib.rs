@@ -1,3 +1,4 @@
+mod agents;
 mod db;
 mod net;
 
@@ -250,6 +251,9 @@ pub fn run() {
             if PENDING_CAPTURE.swap(false, Ordering::SeqCst) {
                 request_capture(app.handle());
             }
+            if let Err(e) = agents::init(app.handle()) {
+                eprintln!("[base] agent board unavailable: {e}");
+            }
             #[cfg(desktop)]
             {
                 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -311,6 +315,7 @@ pub fn run() {
             }
         })
         .manage::<DbState>(Mutex::new(None))
+        .manage(agents::AgentsInit::default())
         .invoke_handler(tauri::generate_handler![
             db_open,
             db_list_workspaces,
@@ -336,7 +341,22 @@ pub fn run() {
             capture_done,
             db_read_cache,
             db_write_cache,
-            set_background_mode
+            set_background_mode,
+            agents::agents_board,
+            agents::agents_add,
+            agents::agents_reply,
+            agents::agents_set,
+            agents::agents_dismiss,
+            agents::agents_attachment,
+            agents::agents_thread_send,
+            agents::agents_thread_show,
+            agents::agents_workflow_answer,
+            agents::agents_api_configure,
+            agents::agents_api_token,
+            agents::agents_tailscale,
+            agents::agents_machine_add,
+            agents::agents_machine_remove,
+            agents::agents_remote_reply
         ])
         .run(tauri::generate_context!())
         .expect("error while running Base");

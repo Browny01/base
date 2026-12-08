@@ -118,6 +118,6 @@ Short ADRs. Newest last. Change a decision by adding a new entry that supersedes
 
 **D-059 · Outbound calls (remote machines, callbacks) go through `agents/outbound.rs`.** User-entered machine URLs may point at the tailnet (`100.64.0.0/10`, `*.ts.net`) but never loopback, link-local or metadata addresses; agent-supplied `callbackUrl`s must be `https` or a tailnet address and never private/loopback. DNS is resolved once, checked, and pinned for the request; redirects are off. This is a small interface so the PQ-TLS client from PR #14 can replace `outbound::client()` when it merges.
 
-**D-060 · New Rust dependency: `ring` (direct).** Already compiled into the app via rustls; used for the token RNG, HMAC-SHA256 (Standard Webhooks signatures) and constant-time comparison. `hyper`, `hyper-util` and `http-body-util` are promoted from transitive to direct dependencies with only the `server`/`http1` features added. No new npm packages.
+**D-060 · New direct Rust dependencies: `ring`, `subtle`.** Both already compiled into the app (rustls); `ring` gives the token RNG, SHA-256 and HMAC-SHA256 (Standard Webhooks signatures), `subtle` the constant-time token comparison (ring's own is deprecated). `hyper`, `hyper-util` and `http-body-util` are promoted from transitive to direct dependencies with only the `server`/`http1` features added. No new npm packages.
 
 **D-013 · Example workspaces are not seeded.** First run creates one "Personal" workspace with a welcome page and three starter tasks. Business workspaces (Systemly, Bridge, …) are created by the user.
