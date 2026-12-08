@@ -14,7 +14,7 @@ export async function mockDesktop(page: Page) {
     const post = (id: string, over: Record<string, unknown>) => ({
       id, createdAt: now - 10 * min, updatedAt: now - 10 * min, agent: "codex", source: "mcp", machine: "studio", repo: "base", branch: null, topic: null,
       to: null, state: "working", message: "", details: null, threadId: null, choices: [], multiSelect: false, recommended: null, attachments: [], touches: [],
-      hasCallback: false, resolvedAt: null, resolvedBy: null, replies: [], ...over,
+      hasCallback: false, resolvedAt: null as number | null, resolvedBy: null, replies: [], ...over,
     });
     const board = {
       generatedAt: now, machine: "studio",
