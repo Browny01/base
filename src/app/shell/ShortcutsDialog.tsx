@@ -2,7 +2,7 @@ import { Dialog, Kbd } from "@/design/ui";
 import { useUi } from "@/state/ui";
 import { SHORTCUTS, type ShortcutDef } from "../shortcuts";
 
-const GROUPS: ShortcutDef["group"][] = ["General", "Create", "Navigation", "Layout", "Lists"];
+const GROUPS: ShortcutDef["group"][] = ["General", "Create", "Navigation", "Layout", "Lists", "Agents"];
 
 export function ShortcutsDialog() {
   const open = useUi((s) => s.shortcutsOpen);
