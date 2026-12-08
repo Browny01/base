@@ -4,7 +4,7 @@ import { isTauri } from "./tauri";
 
 /**
  * The only path between the UI and the agent board, which lives in Rust
- * (src-tauri/src/agents, its own SQLite file; DECISIONS D-055). Views call
+ * (src-tauri/src/agents, its own SQLite file; DECISIONS D-059). Views call
  * these functions; they never invoke commands directly. The browser build has
  * no board (agents can't reach a web page), so `available` is false there.
  */

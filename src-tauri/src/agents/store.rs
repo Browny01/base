@@ -2,7 +2,7 @@
 //!
 //! Separate from the workspace database: agents write here through the API
 //! while the window may be closed, and the board is per machine, not per
-//! workspace (docs/DECISIONS.md D-055). All values are bound parameters.
+//! workspace (docs/DECISIONS.md D-059). All values are bound parameters.
 
 use super::model::{AttachmentRef, Post, Reply, Source, ValidPost, WorkState};
 use super::secrets::new_id;

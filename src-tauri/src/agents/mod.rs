@@ -1,5 +1,5 @@
 //! Agent board: a Bodo-style coordination board for coding agents
-//! (docs/DECISIONS.md D-054…D-060). `init` wires it into the Tauri app; the
+//! (docs/DECISIONS.md D-058…D-064). `init` wires it into the Tauri app; the
 //! UI talks to it only through the `agents_*` commands below.
 
 pub mod guard;

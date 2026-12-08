@@ -82,7 +82,7 @@ Persistence: the web adapter calls `navigator.storage.persist()` so browsers are
 - `src-tauri/src/db.rs`: SQLite (bundled), WAL, `user_version` migrations, table allowlist, bound parameters, one transaction per batch.
 - DB file: `<app data dir>/base.sqlite3` (Linux: `~/.local/share/app.base.os/`).
 - Window: overlay title bar on macOS (shell reserves traffic-light space), native decorations elsewhere.
-- Local server: only the Agent API (`src-tauri/src/agents/`), off by default, loopback unless you choose the tailnet address (SECURITY.md, DECISIONS D-054–D-060). The agent board keeps its own SQLite file `<app data>/agents/agents.sqlite3`, separate from the workspace database.
+- Local server: only the Agent API (`src-tauri/src/agents/`), off by default, loopback unless you choose the tailnet address (SECURITY.md, DECISIONS D-058–D-064). The agent board keeps its own SQLite file `<app data>/agents/agents.sqlite3`, separate from the workspace database.
 
 ## Prepared for later
 
