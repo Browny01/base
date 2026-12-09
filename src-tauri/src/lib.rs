@@ -1,3 +1,4 @@
+mod agents;
 mod cloud_session;
 mod db;
 mod net;
@@ -41,16 +42,45 @@ fn with_db<T>(state: &State<DbState>, f: impl FnOnce(&mut Db) -> Result<T, Strin
     f(db)
 }
 
+/// Creates `dir` and, on Unix, makes it owner-only. The database, its WAL files and the
+/// JSON backups hold all of the user's data in plain text, so other local accounts must
+/// not be able to read them regardless of the umask.
+fn private_dir(dir: &std::path::Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    private_dir(&dir)?;
     Ok(dir)
 }
 
 fn backup_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = data_dir(app)?.join("backups");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    private_dir(&dir)?;
     Ok(dir)
+}
+
+/// Writes `bytes` to `tmp` (owner-only on Unix), then renames over `path`.
+fn write_private(tmp: &std::path::Path, path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut f = opts.open(tmp).map_err(|e| e.to_string())?;
+    f.write_all(bytes).map_err(|e| e.to_string())?;
+    f.sync_all().map_err(|e| e.to_string())?;
+    std::fs::rename(tmp, path).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -173,8 +203,7 @@ fn backup_write(app: AppHandle, state: State<DbState>, meta: Value, json: String
     let id = safe_id(meta.get("id").and_then(Value::as_str).ok_or("meta.id missing")?)?.to_string();
     let path = backup_dir(&app)?.join(format!("{id}.json"));
     let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, json).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+    write_private(&tmp, &path, json.as_bytes())?;
     with_db(&state, |db| db.put_backup_meta(&meta))
 }
 
@@ -257,6 +286,9 @@ pub fn run() {
             if PENDING_CAPTURE.swap(false, Ordering::SeqCst) {
                 request_capture(app.handle());
             }
+            if let Err(e) = agents::init(app.handle()) {
+                eprintln!("[base] agent board unavailable: {e}");
+            }
             #[cfg(desktop)]
             {
                 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -320,6 +352,7 @@ pub fn run() {
         .manage::<DbState>(Mutex::new(None))
         .manage(bridge::Bridge::default())
         .manage(memory::MemoryService::default())
+        .manage(agents::AgentsInit::default())
         .invoke_handler(tauri::generate_handler![
             cloud_session::cloud_session,
             legacy::legacy_workspace_documents,
@@ -370,8 +403,48 @@ pub fn run() {
             capture_done,
             db_read_cache,
             db_write_cache,
-            set_background_mode
+            set_background_mode,
+            agents::agents_board,
+            agents::agents_add,
+            agents::agents_reply,
+            agents::agents_set,
+            agents::agents_dismiss,
+            agents::agents_attachment,
+            agents::agents_thread_send,
+            agents::agents_thread_show,
+            agents::agents_workflow_answer,
+            agents::agents_api_configure,
+            agents::agents_api_token,
+            agents::agents_tailscale,
+            agents::agents_machine_add,
+            agents::agents_machine_remove,
+            agents::agents_remote_reply
         ])
         .run(tauri::generate_context!())
         .expect("error while running Base");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn data_and_backup_files_are_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("data").join("backups");
+        private_dir(&dir).unwrap();
+        private_dir(&dir.parent().unwrap().to_path_buf()).unwrap();
+        let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&dir), 0o700);
+        let (tmp, path) = (dir.join("b.json.tmp"), dir.join("b.json"));
+        write_private(&tmp, &path, b"{}").unwrap();
+        assert_eq!(mode(&path), 0o600);
+        assert!(!tmp.exists());
+        // Overwriting an existing, wider file via rename still ends up owner-only.
+        write_private(&tmp, &path, b"{\"a\":1}").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"{\"a\":1}");
+        assert_eq!(mode(&path), 0o600);
+    }
 }

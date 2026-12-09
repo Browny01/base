@@ -3,7 +3,7 @@ name = "base"
 version = "0.7.0"
 description = "Base — local-first personal and business operating system"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.89"
 
 [lib]
 name = "base_lib"
@@ -14,18 +14,28 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon"] }
-rusqlite = { version = "0.38", features = ["bundled"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 base64 = "0.22"
 tauri-plugin-single-instance = "2"
 tauri-plugin-notification = "2"
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "stream", "json"] }
+# TLS is configured explicitly in `net.rs` (rustls + aws-lc-rs, hybrid X25519MLKEM768 key exchange),
+# so reqwest must not pick a provider itself.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-manual-roots-no-provider", "gzip", "stream", "json"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
+webpki-roots = "1"
 futures-util = "0.3"
-tokio = { version = "1", features = ["net", "sync"] }
+tokio = { version = "1", features = ["net", "rt", "sync", "time", "macros", "process", "io-util"] }
+# Agent board (src/agents): HTTP server, token RNG/HMAC (aws-lc-rs, the provider rustls already uses), constant-time compare. All were already in Cargo.lock.
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+aws-lc-rs = "1"
+subtle = "2"
+# Local Bridge and Base Memory MCP services (bridge.rs, memory.rs).
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio", "query"] }
 sha2 = "0.10"
-subtle = "2"
 uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
@@ -33,6 +43,7 @@ tauri-plugin-global-shortcut = "2"
 
 [dev-dependencies]
 tempfile = "3"
+tokio = { version = "1", features = ["rt", "macros"] }
 
 [profile.release]
 codegen-units = 1

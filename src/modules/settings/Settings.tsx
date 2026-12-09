@@ -23,6 +23,7 @@ import { AccountSync } from "./AccountSync";
 
 const PortabilitySettings = lazy(() => import("../connectivity/Connectivity").then((module) => ({ default: module.PortabilitySettings })));
 const ConnectivitySettings = lazy(() => import("../connectivity/Connectivity").then((module) => ({ default: module.ConnectivitySettings })));
+import { AgentsSettings } from "@/modules/agents/AgentsSettings";
 
 const SECTIONS = [
   { id: "appearance", label: "Appearance" },
@@ -31,6 +32,7 @@ const SECTIONS = [
   { id: "sidebar", label: "Sidebar" },
   { id: "planning", label: "Planning" },
   { id: "journal", label: "Journal" },
+  { id: "agents", label: "Agents" },
   { id: "keyboard", label: "Keyboard" },
   { id: "portability", label: "Import & export" },
   { id: "integrations", label: "Integrations" },
@@ -403,6 +405,7 @@ export default function SettingsView({ section = "appearance", scrollKey }: { se
     sidebar: <SidebarSettings />,
     planning: <PlanningSettings />,
     journal: <JournalSettings />,
+    agents: <AgentsSettings />,
     keyboard: <Keyboard />,
     data: <DataSettings />,
     portability: <Suspense fallback={null}><PortabilitySettings /></Suspense>,

@@ -44,6 +44,7 @@ export type Route =
   | { kind: "resources"; collection?: string }
   | { kind: "resource"; id: Id }
   | { kind: "insights"; period?: InsightPeriodRoute; date?: string }
+  | { kind: "agents" }
   | { kind: "module"; id: string };
 
 export const routeKey = (r: Route): string => {

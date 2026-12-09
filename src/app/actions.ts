@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   ArrowLeft, ArrowRight, Columns2, Download, FilePlus, Focus, Inbox, Keyboard, Moon, PanelLeft, PanelRight,
   Plus, Settings, Sun, SunMoon, Undo2, Redo2, X, Zap, Trash2, Archive, NotebookPen, Waypoints, CalendarDays, FolderKanban, FileStack, Timer,
-  Target, Repeat, ListChecks, BookOpenText, Database, Rows3, Users, GraduationCap, Wallet, Library, BarChart3, Receipt, Upload,
+  Target, Repeat, ListChecks, BookOpenText, Database, Rows3, Users, GraduationCap, Wallet, Library, BarChart3, Receipt, Upload, Bot,
 } from "lucide-react";
 import {
   focusedTab, currentRoute, goBack, goForward, navigate, openTab, setAppearance, toggleFocusMode,
@@ -168,6 +168,8 @@ export function getCommands(): Command[] {
     { id: "resources", label: "Open resources", group: "Navigate", icon: Library, shortcut: "go-resources", keywords: "files bookmarks pdf links library", run: () => navigate({ kind: "resources" }) },
     { id: "new-link", label: "Save a link", group: "Create", icon: Upload, keywords: "bookmark url resource", run: () => newIn({ kind: "resources" }) },
     { id: "insights", label: "Open insights", group: "Navigate", icon: BarChart3, shortcut: "go-insights", keywords: "analytics reports stats time allocation", run: () => navigate({ kind: "insights" }) },
+    { id: "agents", label: "Open agent board", group: "Navigate", icon: Bot, shortcut: "go-agents", keywords: "ai coding t3 claude codex questions threads", run: () => navigate({ kind: "agents" }) },
+    { id: "agents-settings", label: "Agent API settings", group: "General", icon: Bot, keywords: "mcp llms.txt connect token tailscale", run: () => navigate({ kind: "settings", section: "agents" }) },
     { id: "stop-timer", label: "Stop timer", group: "General", icon: Timer, keywords: "time tracking", run: () => stopTimer() },
     { id: "trash", label: "Open trash", group: "Navigate", icon: Trash2, keywords: "deleted restore bin", run: () => navigate({ kind: "trash" }) },
     { id: "backup", label: "Back up now", group: "Data", icon: Archive, keywords: "snapshot save", run: () => void createBackup("manual").then(() => toast({ title: "Backup created", tone: "success" })) },

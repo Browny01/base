@@ -1,3 +1,4 @@
+import { externalHttpUrl } from "@/domain/linkPreview";
 import { isTauri } from "./tauri";
 
 /**
@@ -39,6 +40,14 @@ export async function fetchImage(url: string): Promise<Blob> {
   const blob = await res.blob();
   if (!blob.type.startsWith("image/")) throw new Error("Not an image");
   return blob;
+}
+
+/** Opens an http(s) link in a new window without giving it access to this one. Returns false (and does nothing) for any other scheme. */
+export function openExternal(url: string): boolean {
+  const safe = externalHttpUrl(url);
+  if (!safe) return false;
+  window.open(safe, "_blank", "noopener,noreferrer");
+  return true;
 }
 
 /** OS notification. Desktop: native. Browser: Notification API if permitted. */

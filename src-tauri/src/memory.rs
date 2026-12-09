@@ -882,6 +882,7 @@ fn unit_vector(mut values: Vec<f32>) -> Result<Vec<f32>> {
 async fn embed(inputs: &[String]) -> Result<Vec<Vec<f32>>> {
     use futures_util::StreamExt;
     let client = reqwest::Client::builder()
+        .use_preconfigured_tls(crate::net::tls_config()?)
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(120))
@@ -1216,7 +1217,7 @@ mod tests {
             let server = tokio::spawn(async move {
                 axum::serve(listener, app).await.unwrap();
             });
-            let client = reqwest::Client::new();
+            let client = reqwest::Client::builder().use_preconfigured_tls(crate::net::tls_config().unwrap()).build().unwrap();
             let url = format!("http://127.0.0.1:{port}/mcp");
             let request = json!({"jsonrpc":"2.0","method":"tools/call","id":1,"params":{"name":"memory_search","arguments":{"query":"launch"}}});
             let anonymous = client.post(&url).json(&request).send().await.unwrap();

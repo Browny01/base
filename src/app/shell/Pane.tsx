@@ -40,6 +40,7 @@ const FinanceView = lazy(() => import("@/modules/finance/FinanceView"));
 const ResourcesView = lazy(() => import("@/modules/resources/ResourcesView"));
 const ResourceView = lazy(() => import("@/modules/resources/ResourceView"));
 const InsightsView = lazy(() => import("@/modules/insights/InsightsView"));
+const AgentsView = lazy(() => import("@/modules/agents/AgentsView"));
 
 interface PaneCtx {
   pane: PaneId;
@@ -143,6 +144,8 @@ function RouteView({ route, scrollKey }: { route: Route; scrollKey: string }) {
       return <ResourceView id={route.id} scrollKey={scrollKey} />;
     case "insights":
       return <InsightsView period={route.period ?? "week"} date={route.date} scrollKey={scrollKey} />;
+    case "agents":
+      return <AgentsView scrollKey={scrollKey} />;
   }
 }
 

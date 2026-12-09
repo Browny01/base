@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
-  BarChart3, BookOpenText, Building2, Calendar, CalendarCheck, Database, FileText, GraduationCap, Library, Rows3, FolderKanban, Hash, NotebookPen, Repeat,
+  BarChart3, BookOpenText, Bot, Building2, Calendar, CalendarCheck, Database, FileText, GraduationCap, Library, Rows3, FolderKanban, Hash, NotebookPen, Repeat,
   Settings, Target, Trash2, Users, Wallet, Waypoints,
 } from "lucide-react";
 import { formatLongDate, parseLocalDate, today } from "@/domain/dates";
@@ -125,6 +125,8 @@ export function routeMeta(route: Route, getPageTitle: (id: string) => string | u
       return { title: getPageTitle(`resource:${route.id}`) || "Resource", icon: Library, parents: [{ title: "Resources", route: { kind: "resources" } }] };
     case "insights":
       return { title: "Insights", icon: BarChart3, parents: [] };
+    case "agents":
+      return { title: "Agents", icon: Bot, parents: [] };
     case "module": {
       const m = moduleById(route.id) ?? MODULES[0]!;
       return { title: m.label, icon: m.icon, parents: [] };

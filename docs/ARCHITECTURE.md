@@ -29,8 +29,8 @@ A modular monolith: one TypeScript codebase renders both the web app and the Tau
 | Search engine | `src/domain/fuzzy.ts` (titles), `src/domain/search.ts` + `src/data/search.worker.ts` (full text) | Phase 2 ✓ |
 | Relationship engine | `relations` table; link diffing in `savePageDoc` | Phase 2 ✓ (links, tags) |
 | Analytics engine | — | Phase 6 |
-| Sync engine | Optional Supabase Auth, Postgres and Storage | Revision-checked offline workspace sync |
-| Integration layer (API, MCP, Bridge) | Tauri commands and optional loopback service | Provider credentials in macOS Keychain, scoped local access |
+| Sync engine | Optional Supabase Auth, Postgres and Storage (`src/data/cloudSync.ts`) | Revision-checked offline workspace sync |
+| Integration layer (API, MCP, Bridge) | Tauri commands; `src-tauri/src/agents/` (Agent API + MCP for coding agents); `bridge.rs` and `memory.rs` (loopback Bridge and collection-scoped Memory MCP) — all off by default | Agent board ✓; Bridge ✓; provider credentials in macOS Keychain, scoped local access |
 | Platform adapters | `src/data/{idb,tauri,memory}.ts` | Phase 1 ✓ |
 | Native services | `src-tauri/` | DB, backup files, single-instance `--capture`, global shortcut |
 | Editor | `src/modules/pages/editor/` | TipTap 3; custom nodes: wikiLink, callout, attachment image; slash + link suggestions; drag handle |
@@ -82,7 +82,7 @@ Persistence: the web adapter calls `navigator.storage.persist()` so browsers are
 - `src-tauri/src/db.rs`: SQLite (bundled), WAL, `user_version` migrations, table allowlist, bound parameters, one transaction per batch.
 - DB file: `<app data dir>/base.sqlite3` (Linux: `~/.local/share/app.base.os/`).
 - Window: overlay title bar on macOS (shell reserves traffic-light space), native decorations elsewhere.
-- No local server. A future optional local API for Bridge will be off by default and bound to loopback only (SECURITY.md).
+- Local server: only the Agent API (`src-tauri/src/agents/`), off by default, loopback unless you choose the tailnet address (SECURITY.md, DECISIONS D-058–D-064). The agent board keeps its own SQLite file `<app data>/agents/agents.sqlite3`, separate from the workspace database.
 
 ## Prepared for later
 

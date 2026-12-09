@@ -686,7 +686,7 @@ mod tests {
                 port,
             });
             let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-            let http = reqwest::Client::new();
+            let http = reqwest::Client::builder().use_preconfigured_tls(crate::net::tls_config().unwrap()).build().unwrap();
             let url = format!("http://127.0.0.1:{port}/mcp");
             let search = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"base_search","arguments":{"query":"sample"}}});
             assert_eq!(

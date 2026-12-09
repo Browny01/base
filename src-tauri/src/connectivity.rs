@@ -104,6 +104,7 @@ fn endpoint(text: &str, allow_loopback: bool) -> Result<Url, String> {
 
 fn client() -> Result<Client, String> {
     Client::builder()
+        .use_preconfigured_tls(crate::net::tls_config()?)
         .timeout(Duration::from_secs(45))
         .redirect(reqwest::redirect::Policy::none())
         .no_proxy()

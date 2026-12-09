@@ -24,6 +24,7 @@ import { SyncedBlock } from "./SyncedBlock";
 import { DatabaseEmbed } from "./DatabaseEmbed";
 import { MathDialog, editMath } from "./MathDialog";
 import { Mathematics } from "@tiptap/extension-mathematics";
+import { openExternal } from "@/data/platform";
 import "katex/dist/katex.min.css";
 import "./editor.css";
 
@@ -113,7 +114,7 @@ export function BlockEditor({
         if (a && (event.metaKey || event.ctrlKey)) {
           const target = a.getAttribute("href")?.match(/^base-memory:([0-9a-f]{32}|[0-9a-f]{64})$/);
           if (target) navigate({ kind: "memory", record: target[1] });
-          else if (/^https?:|^mailto:/i.test(a.href)) window.open(a.href, "_blank", "noopener,noreferrer");
+          else openExternal(a.href);
           return true;
         }
         return false;

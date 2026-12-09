@@ -8,6 +8,8 @@ import { navigate } from "@/state/ui";
 import { PaneBody, PaneHeader } from "@/app/shell/Pane";
 import { ActivityList } from "@/app/shell/ActivityList";
 import { LinksPanel } from "../common/entities";
+import { openExternal } from "@/data/platform";
+import { externalHttpUrl } from "@/domain/linkPreview";
 import { InlineText } from "../common/ui6";
 import { download, formatBytes, kindLabel, Preview } from "./resourceUi";
 import "../common/modules.css";
@@ -36,13 +38,13 @@ function ResourcePage({ r, scrollKey }: { r: Resource; scrollKey: string }) {
   const patch = (p: Partial<Resource>, label = "Edit resource") => patchRecord("resources", r.id, p, label);
   const [tag, setTag] = useState("");
   const collections = [...new Set([...all.values()].filter((x) => !x.deletedAt && x.collection).map((x) => x.collection))].sort();
-  const safeUrl = /^https?:\/\//i.test(r.url) ? r.url : null;
+  const safeUrl = externalHttpUrl(r.url);
   return (
     <>
       <PaneHeader
         actions={
           <>
-            {safeUrl && <Button size="sm" onClick={() => window.open(safeUrl, "_blank", "noopener,noreferrer")}><ExternalLink strokeWidth={1.75} /> Open link</Button>}
+            {safeUrl && <Button size="sm" onClick={() => openExternal(safeUrl)}><ExternalLink strokeWidth={1.75} /> Open link</Button>}
             {r.kind === "file" && r.attachmentId && <Button size="sm" onClick={() => void download(r)}><Download strokeWidth={1.75} /> Download</Button>}
             <DropdownMenu align="end" trigger={<IconButton icon={MoreHorizontal} label="More" tooltip={false} />}
               items={[

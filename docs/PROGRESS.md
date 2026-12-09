@@ -1,5 +1,15 @@
 # Progress
 
+## 2026-12-08 — Agent board (Bodo-style)
+
+**New:** Agents module (`g m`, palette "Open agent board"): one screen for coding agents. Header headline ("3 waiting on you") with running / failed / tasks / done-today chips and a repo filter; **Needs you** (agent questions, T3 approvals and user-input requests, T3 workflow questions, other machines' questions; longest-waiting first; numbered one-tap answers with a Recommended tag, multi-select, free-text reply, Later, Dismiss, screenshots, overlap warnings); **Your tasks** (+ Task, check off) and a "Leave a note for your agents" box; **In progress** (running T3 threads, failed runs in the last 24 h, agents' working posts, PR chips); **Updates** grouped by day. Keys: j/k, 1–9 answer (sent after 6 s, Z undoes), r reply, e done, o/Enter open, t task, c note. Settings → Agents: Agent API switch (off by default), listen on this machine or the tailnet address, port, bearer token copy/rotate, desktop alerts, other machines. Connect dialog with the copyable "use Base" instruction, the MCP command and an optional `tailscale serve` command to run yourself.
+
+Rust (`src-tauri/src/agents/`): board SQLite file, T3 read-only reader (`~/.t3/userdata/statev2.sqlite`, schema-checked, degrades to "T3 not found"/"unsupported"), replies through the `t3` CLI (argument arrays, validated ids), Agent API (`/llms.txt`, Streamable-HTTP MCP `/mcp` with `base_read`/`base_post`/`base_reply`, `/api/posts`, `/api/inbox`, SSE `/api/events`), hub polling for other machines (asleep quietly), handoffs (`to`), Standard Webhooks callbacks with SSRF-safe outbound, desktop alerts with repo + topic only.
+
+**Verified:** `cargo test --lib` 65 passed, `cargo clippy --all-targets` clean; `npm test` 153 passed (9 new in `agents.test.ts`); `npx playwright test tests/e2e/agents.spec.ts` 3 passed (board driven through a mocked Tauri bridge); `npm run build` clean. Board, Connect dialog and Settings → Agents checked in light and dark.
+
+**Limitations / follow-ups:** no PWA/mobile client, no push, no Go `tsnet` binary (out of scope). Secrets live in a 0600 file, not the OS keychain (Base has no keychain code yet). Replies to another machine's T3 threads and its screenshots aren't relayed. Starting new T3 threads from the board isn't built. The desktop app wasn't relaunched against a live T3 install in this change; the T3 reader is tested against a fixture with the real schema.
+
 ## 2026-11-30 — Phase 6: people, learning, finance, resources, insights
 
 **New:** People (`g e`) with People / Organisations / Follow-ups / Pipeline tabs; person page with timeline logging, meeting-note pages, follow-up date/note/tasks, opportunities (value, stage, close date, make project), organisation members, details, categories (built-in + custom), related links and change log. Learning (`g s`) dashboard, skills & interests table (level dots set inline), library with status/type filters and an item dialog; skill page with proficiency + history, roadmap → practice tasks, practice list, study sessions, resources, research questions and a notes page. Finance (`g f`) overview with business/personal scope, transactions (add expense/income/transfer inline, edit dialog, search, account/category filters, export), budgets per month, recurring (record due), accounts & settings (types, opening balance, valuations, savings goals, base currency, manual rates), CSV import dialog. Resources (`g r`) grid/list with drag-and-drop, upload, links, snippets, notes, collections, tags, starred; detail page with previews, metadata and links. Insights (`g n`) with ten cards and a priorities dialog. Tasks: Person and Skill fields. Databases: Person values link to People and can add a contact. Reviews: learning, money and people lines. Home: Follow-ups, Learning and Money widgets (in the Personal and Business presets). Palette: people, skills, library items, resources and new commands. Trash: people, opportunities, skills, library items, resources and accounts (an account restores with its transactions). Settings: "Generate large finances" (50k transactions).
@@ -110,6 +120,14 @@ Desktop: tray icon (Open, Quick capture, Quit); closing the window hides to the 
 - Reference apps were not inspected live (UI_REFERENCES.md).
 - Modules other than Home/Inbox/Tasks/Pages/Settings are placeholders.
 - Tauri desktop not yet tested on macOS.
+
+## Security hardening (branch `security/pqc-hardening`)
+
+- Desktop TLS: hybrid X25519MLKEM768 key exchange via rustls + aws-lc-rs (D-054). Rust tests: 10 pass, plus 1 ignored live-handshake test that passes when run.
+- SSRF: public addresses can't redirect or rebind to private ones; fetch_text now covered (D-055).
+- Owner-only data directory and backups on Unix; `openExternal` for all external links; CSP meta for the web build (D-057).
+- Dependencies: rusqlite 0.41 (RUSTSEC-2026-0459 in bundled SQLite); `npm audit` and `cargo audit` have no vulnerabilities (remaining cargo warnings are unmaintained/unsound transitive crates from Tauri/GTK).
+- Inventory, provider-controlled items and recommendations: `docs/SECURITY.md`.
 
 ## Account sync pilot
 
