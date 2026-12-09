@@ -10,6 +10,12 @@
 
 Playwright builds and serves the production bundle (`vite build && vite preview` on :1421). If a preview server is already running on 1421 it is reused — rebuild first or stop it, otherwise tests run against stale code.
 
+## Covered (agent board)
+
+- Rust (`cargo test --lib`, 65 tests in `src-tauri/src/agents/`): store migrations, post/reply/resolve/handoff/inbox, validation caps and text cleaning, T3 reader against a fixture DB with the real schema (missing DB, unsupported schema, pending requests, failed runs), CLI argument building and id validation, guard (Host/Origin/Sec-Fetch-Site, proxy headers, bearer, constant-time compare), HTTP routes incl. 401/403/413/415 and malformed JSON, MCP initialize/tools/long-poll, SSE resume, SSRF classification, Standard Webhooks test vector, remote polling states.
+- Unit (`agents.test.ts`): needs-you merge and ordering, repo filter, dismissed items, in-progress (failed window, dedupe), summary/headline, update groups, overlaps, labels, the delayed answer queue (undo, replace, flush, failures).
+- E2E (`agents.spec.ts` + `agents-mock.ts`, a mocked Tauri bridge): desktop-only state in the browser, board summary and order, literal rendering of agent HTML, one-tap answer with undo then send, notes, repo filter, Settings → Agents defaults.
+
 ## Covered now (Phase 6)
 
 - Unit (`phase6.test.ts`): money parsing (separators, negatives, rounding, large values), minor digits, exact conversion through the base currency and missing rates; balances with valuations and cut-offs, cash flow and spending excluding transfers and netting refunds, budgets, net worth with liabilities, recurring normalisation and due dates, CSV column guessing and fingerprints; insights periods, buckets and allocation vs priorities; people and learning helpers; store: ref links both ways, interactions/follow-ups/meeting notes/opportunity → project/organisation delete + undo, roadmap → practice task and study minutes, transfers/recurring/import duplicates, account delete/restore/purge with transactions, file dedupe, review additions, backup import remapping every Phase 6 reference.

@@ -23,7 +23,7 @@ const UA: &str = "Mozilla/5.0 (compatible; Base/0.3; +link-preview)";
 /// classical groups for servers that don't support it, so connections are never
 /// weaker than before. Certificate authentication is unchanged (WebPKI; there is no
 /// post-quantum WebPKI yet, and that part is controlled by CAs and servers).
-fn tls_config() -> Result<rustls::ClientConfig, String> {
+pub(crate) fn tls_config() -> Result<rustls::ClientConfig, String> {
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
     let mut cfg = rustls::ClientConfig::builder_with_provider(provider)

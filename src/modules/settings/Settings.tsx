@@ -17,6 +17,7 @@ import { SHORTCUTS } from "@/app/shortcuts";
 import { downloadExport, openShortcuts } from "@/app/actions";
 import { PaneBody, PaneHeader } from "@/app/shell/Pane";
 import { toast } from "@/state/toasts";
+import { AgentsSettings } from "@/modules/agents/AgentsSettings";
 
 const SECTIONS = [
   { id: "appearance", label: "Appearance" },
@@ -24,6 +25,7 @@ const SECTIONS = [
   { id: "sidebar", label: "Sidebar" },
   { id: "planning", label: "Planning" },
   { id: "journal", label: "Journal" },
+  { id: "agents", label: "Agents" },
   { id: "keyboard", label: "Keyboard" },
   { id: "data", label: "Data & storage" },
   { id: "about", label: "About" },
@@ -392,6 +394,7 @@ export default function SettingsView({ section = "appearance", scrollKey }: { se
     sidebar: <SidebarSettings />,
     planning: <PlanningSettings />,
     journal: <JournalSettings />,
+    agents: <AgentsSettings />,
     keyboard: <Keyboard />,
     data: <DataSettings />,
     about: <About />,

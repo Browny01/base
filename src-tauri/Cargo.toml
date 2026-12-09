@@ -26,7 +26,13 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
 webpki-roots = "1"
 futures-util = "0.3"
-tokio = { version = "1", features = ["net"] }
+tokio = { version = "1", features = ["net", "rt", "sync", "time", "macros", "process", "io-util"] }
+# Agent board (src/agents): HTTP server, token RNG/HMAC (aws-lc-rs, the provider rustls already uses), constant-time compare. All were already in Cargo.lock.
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+aws-lc-rs = "1"
+subtle = "2"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-global-shortcut = "2"

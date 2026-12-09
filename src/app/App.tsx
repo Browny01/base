@@ -46,6 +46,7 @@ const HANDLERS: Record<string, () => void> = {
   "go-finance": () => navigate({ kind: "finance" }),
   "go-resources": () => navigate({ kind: "resources" }),
   "go-insights": () => navigate({ kind: "insights" }),
+  "go-agents": () => navigate({ kind: "agents" }),
   back: goBack,
   forward: goForward,
   sidebar: toggleSidebar,

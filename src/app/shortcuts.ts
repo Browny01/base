@@ -11,7 +11,7 @@ export interface ShortcutDef {
   id: string;
   keys: string[];
   label: string;
-  group: "General" | "Navigation" | "Layout" | "Create" | "Lists";
+  group: "General" | "Navigation" | "Layout" | "Create" | "Lists" | "Agents";
   /** When true the shortcut also fires while typing in a field. */
   global?: boolean;
 }
@@ -45,6 +45,7 @@ export const SHORTCUTS: ShortcutDef[] = [
   { id: "go-finance", keys: ["g f"], label: "Go to Finance", group: "Navigation" },
   { id: "go-resources", keys: ["g r"], label: "Go to Resources", group: "Navigation" },
   { id: "go-insights", keys: ["g n"], label: "Go to Insights", group: "Navigation" },
+  { id: "go-agents", keys: ["g m"], label: "Go to Agents", group: "Navigation" },
   { id: "back", keys: ["mod+[", "alt+arrowleft"], label: "Back", group: "Navigation", global: true },
   { id: "forward", keys: ["mod+]", "alt+arrowright"], label: "Forward", group: "Navigation", global: true },
   { id: "sidebar", keys: ["mod+\\"], label: "Toggle sidebar", group: "Layout", global: true },
@@ -61,6 +62,14 @@ export const SHORTCUTS: ShortcutDef[] = [
   { id: "list-today", keys: ["t"], label: "Schedule for today", group: "Lists" },
   { id: "list-delete", keys: ["backspace"], label: "Delete (undoable)", group: "Lists" },
   { id: "escape", keys: ["escape"], label: "Close overlay / deselect", group: "General" },
+  // Agent board (handled by the board view; j/k move between items as in lists).
+  { id: "agents-answer", keys: ["1", "2", "3", "4", "5", "6", "7", "8", "9"], label: "Pick that answer (waits 6 s, undoable)", group: "Agents" },
+  { id: "agents-reply", keys: ["r"], label: "Reply to the selected item", group: "Agents" },
+  { id: "agents-done", keys: ["e"], label: "Mark done / dismiss", group: "Agents" },
+  { id: "agents-open", keys: ["o"], label: "Open thread or details", group: "Agents" },
+  { id: "agents-undo", keys: ["z"], label: "Undo the last answer", group: "Agents" },
+  { id: "agents-note", keys: ["c"], label: "Leave a note for your agents", group: "Agents" },
+  { id: "agents-task", keys: ["t"], label: "Add a task", group: "Agents" },
 ];
 
 export const shortcutById = (id: string) => SHORTCUTS.find((s) => s.id === id);

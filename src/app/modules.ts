@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
-  BarChart3, BookOpenText, CalendarCheck, NotebookPen, Waypoints, Calendar, CircleCheck, Database, FileText, FolderKanban, GraduationCap,
+  BarChart3, BookOpenText, Bot, CalendarCheck, NotebookPen, Waypoints, Calendar, CircleCheck, Database, FileText, FolderKanban, GraduationCap,
   Home, Inbox, Library, Repeat, Target, Users, Wallet,
 } from "lucide-react";
 import type { Route } from "./routes";
@@ -60,6 +60,9 @@ export const MODULES: ModuleDef[] = [
   { id: "insights", label: "Insights", icon: BarChart3, route: { kind: "insights" },
     description: "Time allocation, goal progress and habit consistency compared with your intended priorities.",
     connects: ["Everything"] },
+  { id: "agents", label: "Agents", icon: Bot, route: { kind: "agents" },
+    description: "What your coding agents and T3 threads are doing, and the questions they need you to answer.",
+    connects: ["T3 Code", "Claude Code", "Codex"] },
 ];
 
 export const moduleById = (id: string) => MODULES.find((m) => m.id === id);
