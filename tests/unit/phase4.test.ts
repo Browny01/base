@@ -234,7 +234,9 @@ describe("store: goals, habits, routines, journal, reviews", () => {
     const g = createGoal({ name: "Fitness" });
     checkInGoal(g.id, null, "Walking daily");
     const e = startTimer({ projectId: p.id });
-    stopTimer(e.start + 3_600_000);
+    const midday = new Date(t + "T12:00:00").getTime();
+    patchRecord("timeEntries", e.id, { start: midday });
+    stopTimer(midday + 3_600_000);
     const daily = createJournalEntry("entry");
     patchRecord("pages", daily.id, { mood: 4 });
     const s = reviewSummary(addDays(t, -6), t);

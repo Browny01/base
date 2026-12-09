@@ -92,7 +92,7 @@ Short ADRs. Newest last. Change a decision by adding a new entry that supersedes
 
 **D-046 · Money stays in integer minor units; conversion is BigInt with one rounding.** Input is parsed from the string (never via floats), decimal separators are detected (`1.234,56` / `1,234.56`), and conversion multiplies by a decimal-string rate scaled to 10¹², rounding half away from zero once. Amounts without a rate are left out of totals and the UI names the missing currency instead of guessing.
 
-**D-047 · Exchange rates are entered by hand.** Fetching rates would send requests to a third party by default; that waits for an explicit opt-in (Phase 7 connectivity).
+**D-047 · Exchange rates are entered by hand.** Base 0.7 also offers a user-initiated lookup and separate Apply action.
 
 **D-048 · Transfers are two linked transactions** (`transferId` both ways, category "Transfer"), excluded from income, spending and budgets but counted in balances. Editing one side keeps the other's date and mirrored amount in step; deleting one deletes both.
 
@@ -129,3 +129,11 @@ Short ADRs. Newest last. Change a decision by adding a new entry that supersedes
 **D-064 · New direct Rust dependencies: `aws-lc-rs`, `subtle`.** Both already compiled into the app (rustls); `aws-lc-rs` gives the token RNG, SHA-256 and HMAC-SHA256 (Standard Webhooks signatures) through its ring-compatible API, so `ring` stays out of the tree (D-054), `subtle` the constant-time token comparison (ring's own is deprecated). `hyper`, `hyper-util` and `http-body-util` are promoted from transitive to direct dependencies with only the `server`/`http1` features added. No new npm packages.
 
 **D-013 · Example workspaces are not seeded.** First run creates one "Personal" workspace with a welcome page and three starter tasks. Business workspaces (Systemly, Bridge, …) are created by the user.
+
+## Account sync
+
+Use Supabase Auth, Postgres and private object storage. SQLite and IndexedDB remain the offline stores. Sync is an opt-in per workspace, with revision-checked writes and three-way record merges. macOS sessions live in Keychain. See [account sync](SYNC.md).
+
+## Phase 7 connectivity
+
+Portable ZIPs package the existing restorable JSON with Markdown and content-addressed files. Google and CalDAV credentials stay at the native Keychain boundary. The local Bridge API supports a single revocable, workspace-scoped grant, and proposed writes go back through the Base store upon approval. AI returns a draft from explicit input. These integrations require no new paid services.

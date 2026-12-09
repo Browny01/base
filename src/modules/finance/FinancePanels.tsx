@@ -1,3 +1,4 @@
+import { ReferenceRate } from "./ReferenceRate";
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, Plus, Trash2, X } from "lucide-react";
 import { Button, ContextMenu, IconButton } from "@/design/ui";
@@ -224,7 +225,7 @@ export function Accounts() {
           {[...new Set([...usedCurrencies, ...Object.keys(fx.rates)])].filter((c) => c !== fx.baseCurrency).map((c) => (
             <div key={c} className="habit-form-row"><span>1 {c} =</span>
               <span className="habit-form-inline">
-                <input className="input tabular" style={{ width: 120 }} defaultValue={fx.rates[c] ?? ""} placeholder="rate" aria-label={`Rate for ${c}`}
+                <input key={fx.rates[c] ?? ""} className="input tabular" style={{ width: 120 }} defaultValue={fx.rates[c] ?? ""} placeholder="rate" aria-label={`Rate for ${c}`}
                   onBlur={(e) => {
                     const v = e.target.value.trim();
                     if (v && !/^\d+(\.\d{1,12})?$/.test(v)) return toast({ title: "Use a plain decimal rate, e.g. 0.6543", tone: "danger" });
@@ -234,6 +235,7 @@ export function Accounts() {
                     void setFinanceSettings({ rates });
                   }} />
                 <span className="faint">{fx.baseCurrency}{!fx.rates[c] ? " · missing: totals leave these out" : ""}</span>
+                <ReferenceRate quote={c} base={fx.baseCurrency} apply={(rate) => void setFinanceSettings({ rates: { ...fx.rates, [c]: rate } })} />
               </span>
             </div>
           ))}
@@ -243,7 +245,7 @@ export function Accounts() {
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && isCurrencyCode(rateCode) && rateCode !== fx.baseCurrency) (void setFinanceSettings({ rates: { ...fx.rates, [rateCode]: fx.rates[rateCode] ?? "" } }), setRateCode(""));
                 }} />
-              <span className="faint">Rates are entered by you and never fetched online.</span>
+              <span className="faint">Enter rates manually or request a reference rate from Frankfurter.</span>
             </span>
           </div>
         </div>

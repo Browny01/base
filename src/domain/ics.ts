@@ -154,7 +154,7 @@ function parseDuration(v: string): number {
 
 const BYDAY: Record<string, number> = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
 
-function parseRrule(v: string, warnings: string[], fallbackTz: string): Recurrence | null {
+export function parseRrule(v: string, warnings: string[], fallbackTz: string): Recurrence | null {
   const parts = Object.fromEntries(v.split(";").map((kv) => kv.split("=") as [string, string]));
   const FREQS: Record<string, Recurrence["freq"]> = { DAILY: "daily", WEEKLY: "weekly", MONTHLY: "monthly", YEARLY: "yearly" };
   const freq = FREQS[parts.FREQ ?? ""];

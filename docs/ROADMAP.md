@@ -48,11 +48,38 @@ Not in Phase 6: bank connections or automatic exchange rates (would send data ou
 
 ## Phase 7 — Connectivity
 
-Import (Notion, Obsidian, Markdown, CSV, ICS, legacy Base), export, external calendars, optional cloud sync (needs approval for any paid infra), MCP server + scoped tokens for Bridge, optional BYO-key AI.
+Base 0.7 ships Notion, Obsidian, Markdown, CSV, ICS, vCard and legacy Base import, portable archives, Google Calendar and CalDAV connections, optional Supabase sync, a scoped local API and MCP service for Bridge, and optional BYO-key AI drafts. See [Connectivity](CONNECTIVITY.md) for supported formats, platform availability and provider setup.
 
-## Phase 8 — Refinement · Phase 9 — Future
+## Phase 8 — Refinement
 
-Profiling, accessibility audit, security review, packaging/signing/distribution · mobile, collaboration, public API, plugins.
+Profile startup, search and large workspaces. Resolve baseline browser failures, improve keyboard and screen-reader flows, audit security, and exercise recovery with attachments and offline sync conflicts. Add first-run workspace setup and sync status. Package, sign and notarize a private macOS beta. Verify signup email delivery before opening public signup.
+
+## Base Memory — Desktop library
+
+The desktop library, local search, approved memories, scoped MCP, export-based importers, and on-demand refresh from connected Google Calendar and CalDAV calendars are available. See [Memory formats and setup](MEMORY.md). Direct Outlook archives, scheduled and additional provider connections, and the mobile share sheet are follow-up work.
+
+1. Import ChatGPT, Claude and MBOX archives into a local Library. Preserve conversation order, timestamps, sender labels and exact source references. Preview coverage and exclusions before import and make repeated imports idempotent.
+2. Index imported text offline. Filter by source, collection, person and date. Open results in context. Promote selected evidence to a reviewed memory with citations and an optional review date, or link it to a Base page, task, project or decision.
+3. Extend Base's local MCP service with separate, read-only grants to approved collections. Return bounded excerpts and citations. Enforce grants on search and direct reads, log access and revoke immediately. Keep the Library and its indexes outside existing workspace cloud sync by default.
+4. Add source adapters in batches. Start with WhatsApp chat exports, selected iMessage exports, Apple Notes Markdown, calendar ICS and generic files. Validate archives for TikTok, YouTube, Instagram, X, LinkedIn and Pinterest, including which ones contain only saved links. Add Outlook archive support after validating PST and OLM samples. Add a browser clipper and, when mobile is available, a share-sheet entry point.
+5. Add optional local semantic search once exact search is reliable. Use supported provider integrations for incremental refresh where available. Show import coverage and missing media per source.
+
+## Daily planning and workspace improvements
+
+- **Start my day** · Review overdue work, check today's calendar, pick three priorities and schedule them in Planner.
+- **Saved searches across modules** · Save a query across tasks, pages, people or projects and pin it to Home or the sidebar.
+- **Workspace health** · Find broken links, missing attachments and likely duplicate contacts. Preview individual repairs after an import.
+- **Replan my week** · Compare schedules when time is lost or deadlines move. Respect events, dependencies, estimates and priorities. Preview changes before applying them as an undoable batch.
+
+## Commitments and reviews
+
+- **Commitment ledger** · Track promises from notes and messages with links to the person, project and evidence. Surface open promises in weekly review.
+- **Decision replay** · Capture the reasoning and expected outcome for a decision, then revisit them alongside the actual outcome.
+- **Life modes** · Temporarily adjust visible projects, habits, reminders and Home widgets for travel, exams or launches. Review deferred work when a mode ends.
+
+## Phase 9 — Future
+
+Mobile, collaboration, public API and plugins.
 
 ## Acceptance criteria — first functional release (end of Phase 2)
 

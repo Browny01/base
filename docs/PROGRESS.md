@@ -121,7 +121,6 @@ Desktop: tray icon (Open, Quick capture, Quit); closing the window hides to the 
 - Modules other than Home/Inbox/Tasks/Pages/Settings are placeholders.
 - Tauri desktop not yet tested on macOS.
 
-
 ## Security hardening (branch `security/pqc-hardening`)
 
 - Desktop TLS: hybrid X25519MLKEM768 key exchange via rustls + aws-lc-rs (D-054). Rust tests: 10 pass, plus 1 ignored live-handshake test that passes when run.
@@ -129,3 +128,15 @@ Desktop: tray icon (Open, Quick capture, Quit); closing the window hides to the 
 - Owner-only data directory and backups on Unix; `openExternal` for all external links; CSP meta for the web build (D-057).
 - Dependencies: rusqlite 0.41 (RUSTSEC-2026-0459 in bundled SQLite); `npm audit` and `cargo audit` have no vulnerabilities (remaining cargo warnings are unmaintained/unsound transitive crates from Tauri/GTK).
 - Inventory, provider-controlled items and recommendations: `docs/SECURITY.md`.
+
+## Account sync pilot
+
+Settings → Account & sync supports passwordless sign-in, opt-in workspace sync and downloads, attachments, pausing and conflict resolution. See [setup and pilot limits](SYNC.md).
+
+## Phase 7 · Connectivity
+
+Base 0.7 includes workspace archive round trips, Notion and Obsidian migrations, legacy import reports, optional account sync, Google/CalDAV event editing, scoped MCP access, an AI draft workflow, and optional FX lookups. [Setup and limits](CONNECTIVITY.md).
+
+## Base Memory
+
+The desktop Library previews chat, mailbox, message, notes, social-archive and calendar imports. It can also read Google Calendar and CalDAV calendars already connected in Base and archive new or edited events on demand. It stores records and attachments outside workspace sync, supports offline full-text and optional local Ollama search, and exposes cited excerpts through collection-scoped MCP grants. [Setup and supported formats](MEMORY.md).

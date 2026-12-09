@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Download, Link2, RefreshCw, Trash2, Upload } from "lucide-react";
+import { Download, Link2, RefreshCw, Settings, Trash2, Upload } from "lucide-react";
 import { Button, IconButton } from "@/design/ui";
 import { addSubscription, exportCalendarIcs, importIcs, patchRecord, refreshCalendar, removeSubscription, useData } from "@/data/store";
 import { fetchText } from "@/data/platform";
 import { formatRelativeTime } from "@/domain/dates";
 import { toast } from "@/state/toasts";
+import { navigate } from "@/state/ui";
 
 export const fetchIcs = async (url: string) => (await fetchText(url)).body;
 
@@ -77,8 +78,11 @@ export function CalendarsPanel() {
               {c.lastError ? <span data-tone="danger">{c.lastError}</span> : c.lastSyncedAt ? `Updated ${formatRelativeTime(c.lastSyncedAt)}` : "Not synced yet"}
             </div>
           </div>
-          <IconButton icon={RefreshCw} size="sm" label="Refresh" onClick={() => void syncCalendar(c.id)} />
-          <IconButton icon={Trash2} size="sm" label="Remove calendar" onClick={() => (removeSubscription(c.id), toast({ title: `Removed ${c.name}` }))} />
+          {c.provider ? <IconButton icon={Settings} size="sm" label="Manage calendar connection"
+            onClick={() => navigate({ kind: "settings", section: "integrations" })} /> : <>
+            <IconButton icon={RefreshCw} size="sm" label="Refresh" onClick={() => void syncCalendar(c.id)} />
+            <IconButton icon={Trash2} size="sm" label="Remove calendar" onClick={() => (removeSubscription(c.id), toast({ title: `Removed ${c.name}` }))} />
+          </>}
         </div>
       ))}
       <div className="inspector-label" style={{ marginTop: 12 }}>Subscribe (read-only)</div>

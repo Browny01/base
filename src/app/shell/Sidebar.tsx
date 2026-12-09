@@ -1,3 +1,4 @@
+import { WorkspaceMark } from "./WorkspaceMark";
 import { memo, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import {
   ChevronDown, ChevronRight, CircleHelp, Clock, Columns2, Copy, EyeOff, FilePlus, FileText, Pin, PinOff,
@@ -363,7 +364,7 @@ export function Sidebar() {
           width={240}
           trigger={
             <button className="ws-switch grow" aria-label="Switch workspace">
-              <span className="ws-mark" style={{ background: activeWs?.color }}>{activeWs?.name.slice(0, 1).toUpperCase()}</span>
+              <WorkspaceMark workspace={activeWs} />
               <span className="truncate">{activeWs?.name ?? "Workspace"}</span>
               <ChevronDown className="chev" strokeWidth={2} />
             </button>

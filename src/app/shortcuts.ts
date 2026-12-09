@@ -51,6 +51,7 @@ export const SHORTCUTS: ShortcutDef[] = [
   { id: "sidebar", keys: ["mod+\\"], label: "Toggle sidebar", group: "Layout", global: true },
   { id: "inspector", keys: ["mod+."], label: "Toggle inspector", group: "Layout", global: true },
   { id: "split", keys: ["mod+shift+\\"], label: "Toggle split view", group: "Layout", global: true },
+  { id: "find-page", keys: ["mod+f"], label: "Find in page", group: "Navigation" },
   { id: "focus-mode", keys: ["mod+shift+f"], label: "Focus mode", group: "Layout", global: true },
   { id: "new-tab", keys: ["mod+alt+t"], label: "New tab", group: "Layout", global: true },
   { id: "close-tab", keys: ["mod+alt+w"], label: "Close tab", group: "Layout", global: true },

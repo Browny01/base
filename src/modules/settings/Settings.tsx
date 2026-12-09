@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { WorkspaceIconControl } from "./WorkspaceIconControl";
+import { WorkspaceMark } from "@/app/shell/WorkspaceMark";
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Check, Plus } from "lucide-react";
 import { Button, Kbd, Segmented, Switch, cx } from "@/design/ui";
 import {
@@ -17,16 +19,23 @@ import { SHORTCUTS } from "@/app/shortcuts";
 import { downloadExport, openShortcuts } from "@/app/actions";
 import { PaneBody, PaneHeader } from "@/app/shell/Pane";
 import { toast } from "@/state/toasts";
+import { AccountSync } from "./AccountSync";
+
+const PortabilitySettings = lazy(() => import("../connectivity/Connectivity").then((module) => ({ default: module.PortabilitySettings })));
+const ConnectivitySettings = lazy(() => import("../connectivity/Connectivity").then((module) => ({ default: module.ConnectivitySettings })));
 import { AgentsSettings } from "@/modules/agents/AgentsSettings";
 
 const SECTIONS = [
   { id: "appearance", label: "Appearance" },
+  { id: "account", label: "Account & sync" },
   { id: "workspaces", label: "Workspaces" },
   { id: "sidebar", label: "Sidebar" },
   { id: "planning", label: "Planning" },
   { id: "journal", label: "Journal" },
   { id: "agents", label: "Agents" },
   { id: "keyboard", label: "Keyboard" },
+  { id: "portability", label: "Import & export" },
+  { id: "integrations", label: "Integrations" },
   { id: "data", label: "Data & storage" },
   { id: "about", label: "About" },
 ];
@@ -96,7 +105,7 @@ function Workspaces() {
       <div className="settings-group">
         {workspaces.map((w) => (
           <div key={w.id} className="settings-row">
-            <span className="ws-mark" style={{ background: w.color }}>{w.name.slice(0, 1).toUpperCase()}</span>
+            <WorkspaceMark workspace={w} />
             <input
               className="input"
               style={{ maxWidth: 280 }}
@@ -106,6 +115,7 @@ function Workspaces() {
               onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
             />
             <div className="settings-control">
+              <WorkspaceIconControl workspace={w} />
               {w.id === active ? <span className="chip" data-tone="accent">Current</span> : <Button size="sm" onClick={() => void switchWorkspace(w.id)}>Switch</Button>}
             </div>
           </div>
@@ -381,7 +391,7 @@ function About() {
       <h2 className="settings-h">About Base</h2>
       <div className="settings-group">
         <Row label="Version"><span className="muted mono">{__APP_VERSION__}</span></Row>
-        <Row label="Data"><span className="muted">Local-first. No account, no telemetry.</span></Row>
+        <Row label="Data"><span className="muted">Local-first with optional account sync. No telemetry.</span></Row>
       </div>
     </>
   );
@@ -390,6 +400,7 @@ function About() {
 export default function SettingsView({ section = "appearance", scrollKey }: { section?: string; scrollKey: string }) {
   const body: Record<string, ReactNode> = {
     appearance: <Appearance />,
+    account: <AccountSync />,
     workspaces: <Workspaces />,
     sidebar: <SidebarSettings />,
     planning: <PlanningSettings />,
@@ -397,6 +408,8 @@ export default function SettingsView({ section = "appearance", scrollKey }: { se
     agents: <AgentsSettings />,
     keyboard: <Keyboard />,
     data: <DataSettings />,
+    portability: <Suspense fallback={null}><PortabilitySettings /></Suspense>,
+    integrations: <Suspense fallback={null}><ConnectivitySettings /></Suspense>,
     about: <About />,
   };
   return (

@@ -1,0 +1,45 @@
+.memory-body { min-height: 0; }
+.memory-layout { display: grid; grid-template-columns: 170px minmax(0, .85fr) minmax(0, 1.25fr); min-height: 100%; }
+.memory-nav { background: var(--bg-subtle); border-right: 1px solid var(--border); padding: var(--space-4) var(--space-2); min-width: 0; }
+.memory-nav h3 { color: var(--fg-muted); font-size: var(--text-xs); margin: var(--space-4) var(--space-2) var(--space-2); }
+.memory-nav-item, .memory-context-item, .memory-result { width: 100%; border: 0; background: transparent; text-align: left; color: inherit; cursor: pointer; }
+.memory-nav-item { display: flex; align-items: center; gap: var(--space-2); border-radius: var(--radius-sm); padding: var(--space-2); font-size: var(--text-sm); }
+.memory-nav-item:hover, .memory-context-item:hover, .memory-result:hover { background: var(--bg-hover); }
+.memory-nav-item[aria-pressed="true"], .memory-result[aria-pressed="true"] { background: var(--bg-selected); }
+.memory-account { display: block; color: var(--fg-muted); font-size: var(--text-xs); }
+.memory-nav-head, .memory-result-meta, .memory-pagination { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
+.memory-icon { display: grid; place-items: center; border: 0; background: none; color: inherit; cursor: pointer; }
+.memory-results { border-right: 1px solid var(--border); min-width: 0; }
+.memory-search-box { padding: var(--space-4); border-bottom: 1px solid var(--border); }
+.memory-layout h2 { font-weight: var(--weight-semibold); font-size: 1.25rem; overflow-wrap: anywhere; }
+.memory-query { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3); color: var(--fg-muted); }
+.memory-query .input { flex: 1; min-width: 0; }
+.memory-filters, .memory-details { margin-top: var(--space-3); font-size: var(--text-sm); }
+.memory-filters label, .memory-form > label { display: grid; gap: var(--space-1); font-size: var(--text-sm); }
+.memory-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin-top: var(--space-2); }
+.memory-result-list { list-style: none; padding: 0; margin: 0; }
+.memory-result { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-subtle); }
+.memory-result-meta { color: var(--fg-muted); font-size: var(--text-xs); }
+.memory-result-meta time { text-align: right; }
+.memory-preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; color: var(--fg-secondary); font-size: var(--text-sm); }
+.memory-reader { padding: var(--space-6); min-width: 0; }
+.memory-reader-head { display: grid; gap: var(--space-2); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border); margin-bottom: var(--space-4); }
+.memory-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-sm); line-height: 1.65; }
+.memory-link, .memory-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.memory-context { border-top: 1px solid var(--border); margin-top: var(--space-6); padding-top: var(--space-3); }
+.memory-context-item { padding: var(--space-2); border-radius: var(--radius-sm); }
+.memory-empty { display: grid; place-items: center; text-align: center; gap: var(--space-2); padding: var(--space-8) var(--space-3); color: var(--fg-muted); }
+.memory-form { display: grid; gap: var(--space-3); max-height: 72vh; overflow: auto; }
+.memory-form textarea { resize: vertical; }
+.memory-check, .memory-form > .memory-check { display: flex; align-items: center; gap: var(--space-2); }
+.memory-import-report, .memory-token, .memory-notice { padding: var(--space-3); border-radius: var(--radius-sm); background: var(--bg-subtle); }
+.memory-token code { display: block; overflow-wrap: anywhere; margin: var(--space-2) 0; }
+.memory-grants > div { display: flex; gap: var(--space-2); justify-content: space-between; align-items: center; overflow-wrap: anywhere; }
+.memory-audit { padding-inline-start: var(--space-4); color: var(--fg-muted); }
+.memory-pagination { padding: var(--space-3); }
+@media (max-width: 1100px) {
+  .memory-layout { grid-template-columns: 132px minmax(0, 1fr); }
+  .memory-reader { display: none; }
+  .memory-layout[data-reading] .memory-results { display: none; }
+  .memory-layout[data-reading] .memory-reader { display: block; }
+}
