@@ -54,6 +54,7 @@ export const MODULES: ModuleDef[] = [
   { id: "people", label: "People", icon: Users, route: { kind: "people" },
     description: "Contacts, organisations, meeting history, follow-ups and a lightweight sales pipeline.",
     connects: ["Projects", "Pages", "Calendar"] },
+  { id: "memory", label: "Memory", icon: Library, route: { kind: "memory" }, description: "Search your private imported library" },
   { id: "resources", label: "Resources", icon: Library, route: { kind: "resources" },
     description: "Files, bookmarks, PDFs and research material, linked to the work they support.",
     connects: ["Pages", "Projects", "Learning"] },

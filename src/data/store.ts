@@ -26,6 +26,7 @@ import { nextOccurrence } from "@/domain/recurrence";
 import { addDays, formatLongDate, parseLocalDate } from "@/domain/dates";
 import { BUILTIN_TEMPLATES } from "@/domain/templates";
 import type { StorageAdapter } from "./adapter";
+import { byId, same } from "./syncMerge";
 import { toast } from "@/state/toasts";
 
 /**
@@ -265,7 +266,7 @@ function persist(changes: Change[], direction: "forward" | "backward") {
     if (rec) (puts.get(c.table) ?? puts.set(c.table, []).get(c.table)!).push(rec);
     else (dels.get(c.table) ?? dels.set(c.table, []).get(c.table)!).push((c.after ?? c.before)!.id);
   }
-  writeChain = writeChain
+  const writing = writeChain
     .then(async () => {
       for (const t of TABLES) {
         const p = puts.get(t);
@@ -273,11 +274,12 @@ function persist(changes: Change[], direction: "forward" | "backward") {
         const d = dels.get(t);
         if (d) await a.deleteMany(t, d);
       }
-    })
-    .catch((err) => {
-      console.error("[base] write failed", err);
-      toast({ title: "Couldn't save changes", description: String(err?.message ?? err), tone: "danger" });
     });
+  writeChain = writing.catch((err) => {
+    console.error("[base] write failed", err);
+    toast({ title: "Couldn't save changes", description: String(err?.message ?? err), tone: "danger" });
+  });
+  return writing;
 }
 
 // ---------------------------------------------------------------------------
@@ -1007,12 +1009,76 @@ async function snapshot(workspaceIds?: Id[]): Promise<BackupFile> {
   return { format: "base-backup", version: 3, createdAt: new Date().toISOString(), workspaces };
 }
 
+/** Read only durable records. The guard detects edits while a cloud request is in flight. */
+export async function readSyncWorkspace(id: Id) {
+  await whenHydrated();
+  const state = get();
+  const guard = () => get().activeWorkspaceId === id && get().versions === state.versions &&
+    get().workspaces.find((w) => w.id === id) === state.workspaces.find((w) => w.id === id);
+  const data = (await snapshot([id])).workspaces[0];
+  if (!data || !guard()) throw new Error("Workspace changed during sync. Retrying shortly.");
+  return { data, guard };
+}
+
+/** Update only records changed by the incoming snapshot, through the ordered write queue. */
+export async function applySyncWorkspace(
+  data: WorkspaceSnapshot,
+  previous?: Awaited<ReturnType<typeof readSyncWorkspace>>,
+) {
+  const a = adapter;
+  if (!a) throw new Error("Data not initialised");
+  const id = data.workspace.id;
+  if (previous ? !previous.guard() : (await a.listWorkspaces()).some((w) => w.id === id)) {
+    throw new Error("Workspace changed during sync. Retrying shortly.");
+  }
+
+  const changes: Change[] = [];
+  for (const table of TABLES) {
+    const before = byId<AnyRecord>(previous?.data[table]);
+    const after = byId<AnyRecord>(data[table]);
+    for (const rowId of new Set([...before.keys(), ...after.keys()])) {
+      const oldRow = before.get(rowId);
+      const newRow = after.get(rowId);
+      if (!same(oldRow, newRow)) changes.push({ table, before: oldRow ?? null, after: newRow ?? null });
+    }
+  }
+
+  const active = get().activeWorkspaceId === id;
+  if (active && changes.length) {
+    apply(changes, "forward");
+    notify(changes);
+  }
+  if (changes.length) await persist(changes, "forward");
+  if (!same(previous?.data.workspace, data.workspace)) {
+    const current = get().workspaces.find((w) => w.id === id);
+    // A concurrent rename or settings edit remains local and syncs on the next pass.
+    if (same(current, previous?.data.workspace)) {
+      await a.putWorkspace(data.workspace);
+      if (get().workspaces.find((w) => w.id === id) === current) {
+        set({ workspaces: [...get().workspaces.filter((w) => w.id !== id), data.workspace]
+          .sort((x, y) => x.sortKey - y.sortKey) });
+      }
+    }
+  }
+  if (active) await writeCache();
+}
+
+export function readSyncAttachment(id: Id) {
+  return adapter?.getAttachment(id);
+}
+
+export async function storeSyncAttachment(id: Id, file: Blob) {
+  if (await saveAttachment(file) !== id) throw new Error("Cloud file failed its integrity check.");
+  attachmentUrls.delete(id);
+}
+
 const AUTO_KEEP = 10;
 const AUTO_EVERY = 24 * 3600_000;
 
-export async function createBackup(reason: BackupMeta["reason"]): Promise<BackupMeta> {
+export async function createBackup(reason: BackupMeta["reason"], extra?: WorkspaceSnapshot): Promise<BackupMeta> {
   if (!adapter) throw new Error("Data not initialised");
   const snap = await snapshot();
+  if (extra) snap.workspaces.push(extra);
   const json = JSON.stringify(snap);
   const records = snap.workspaces.reduce((n, w) => n + TABLES.reduce((m, t) => m + (w[t]?.length ?? 0), 0), 0);
   const meta: BackupMeta = { id: newId(), createdAt: Date.now(), reason, workspaces: snap.workspaces.length, records, bytes: json.length };
@@ -1090,6 +1156,7 @@ export async function importBackupJson(json: string, label = "restored"): Promis
     for (const t of TABLES) for (const r of (snap[t] ?? []) as AnyRecord[]) map.set(r.id, newId());
     const stamp = new Date().toISOString().slice(0, 10);
     const ws = await createWorkspace(`${snap.workspace.name} (${label} ${stamp})`);
+    if (snap.workspace.iconImage) await updateWorkspace(ws.id, { iconImage: snap.workspace.iconImage });
     if (snap.workspace.home) await updateWorkspace(ws.id, { home: snap.workspace.home });
     if (snap.workspace.finance) await updateWorkspace(ws.id, { finance: snap.workspace.finance });
     if (snap.workspace.insights) {
@@ -1518,11 +1585,12 @@ export function exportCalendarIcs(): string {
   return exportIcs([...get().tables.events.values()].filter((e) => !e.calendarId && !e.deletedAt), ws?.name ?? "Base");
 }
 
-export function addSubscription(url: string, name?: string): ExternalCalendar {
+export function addSubscription(url: string, name?: string, overrides: Partial<ExternalCalendar> = {}): ExternalCalendar {
   const now = Date.now();
   const cal: ExternalCalendar = {
     ...base(now), name: name?.trim() || hostOfUrl(url), color: CAL_COLORS[get().tables.calendars.size % CAL_COLORS.length]!,
     url: url.replace(/^webcal:/i, "https:"), visible: true, lastSyncedAt: null, lastError: null,
+    ...overrides,
   };
   commit("Subscribe to calendar", [{ table: "calendars", before: null, after: cal }]);
   return cal;

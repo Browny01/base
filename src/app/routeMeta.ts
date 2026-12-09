@@ -117,6 +117,8 @@ export function routeMeta(route: Route, getPageTitle: (id: string) => string | u
       return { title: getPageTitle(`skill:${route.id}`) ?? "Skill", icon: GraduationCap, parents: [{ title: "Learning", route: { kind: "learning", view: "skills" } }] };
     case "finance":
       return { title: { overview: "Finance", transactions: "Transactions", budgets: "Budgets", recurring: "Recurring", accounts: "Accounts" }[route.view ?? "overview"], icon: Wallet, parents: route.view && route.view !== "overview" ? [{ title: "Finance", route: { kind: "finance" } }] : [] };
+    case "memory":
+      return { title: "Memory", icon: Library, parents: [] };
     case "resources":
       return { title: route.collection || "Resources", icon: Library, parents: route.collection ? [{ title: "Resources", route: { kind: "resources" } }] : [] };
     case "resource":

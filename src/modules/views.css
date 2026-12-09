@@ -209,6 +209,27 @@
   display: flex;
   flex-direction: column;
 }
+.doc[data-full-width] { max-width: none; }
+.page-find-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  padding: var(--space-2) var(--space-4);
+  width: fit-content;
+  max-width: 100%;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: default;
+}
+.page-find-bar .input { min-width: 0; width: 12rem; }
+.page-find-bar [role="status"] { font-size: var(--text-xs); white-space: nowrap; }
+.page-find-match { background: color-mix(in srgb, var(--accent) 24%, transparent); border-radius: var(--radius-sm); }
+.page-find-current { background: color-mix(in srgb, var(--accent) 50%, transparent); outline: 1px solid var(--accent); }
 .doc-title {
   font-size: var(--text-doc-title);
   font-weight: var(--weight-bold);
@@ -893,3 +914,15 @@ button.review-line:hover { background: var(--bg-hover); }
 .home-journal-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 30px; }
 .review-widget-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .settings-textarea { width: 100%; height: auto; padding: var(--space-2) var(--space-2-5); line-height: var(--leading-normal); resize: vertical; }
+
+.settings-sync-status { color: var(--fg-muted); font-size: var(--text-sm); margin-top: var(--space-3); }
+.settings-row #base-sync-email, .settings-row #base-sync-code, .settings-row #base-sync-password, .settings-row #base-sync-new-password { width: min(100%, 18rem); }
+
+.connect-form { display: grid; gap: var(--space-3); padding: var(--space-4); margin-top: var(--space-3); }
+.connect-field { display: grid; gap: var(--space-1); min-width: 0; font-size: var(--text-sm); }
+.connect-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--space-3); }
+.connect-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+.connect-check { display: flex; align-items: center; gap: var(--space-2); color: var(--fg-muted); font-size: var(--text-sm); margin-top: var(--space-2); }
+.connect-status { margin: var(--space-3) 0; color: var(--fg-muted); font-size: var(--text-sm); }
+.connect-token, .connect-proposal { overflow-wrap: anywhere; }
+.connect-proposal { white-space: pre-wrap; max-height: 12rem; overflow: auto; }

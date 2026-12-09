@@ -40,6 +40,7 @@ export type Route =
   | { kind: "learning"; view?: LearningView }
   | { kind: "skill"; id: Id }
   | { kind: "finance"; view?: FinanceView; accountId?: Id }
+  | { kind: "memory"; record?: string }
   | { kind: "resources"; collection?: string }
   | { kind: "resource"; id: Id }
   | { kind: "insights"; period?: InsightPeriodRoute; date?: string }
@@ -89,6 +90,8 @@ export const routeKey = (r: Route): string => {
       return `skill:${r.id}`;
     case "finance":
       return `finance:${r.view ?? "overview"}:${r.accountId ?? ""}`;
+    case "memory":
+      return `memory:${r.record ?? ""}`;
     case "resources":
       return `resources:${r.collection ?? ""}`;
     case "resource":

@@ -4,9 +4,9 @@
 
 A local-first personal and business operating system. Tasks, documents, projects, calendar, goals, habits, journal, custom databases, people, learning, finance, resources and insights — in one app where everything links to everything else.
 
-Runs as a desktop app (Tauri 2 + Rust + SQLite) or in the browser (IndexedDB). No account, no cloud, no telemetry. Your data stays on your device.
+Runs as a desktop app (Tauri 2 + Rust + SQLite) or in the browser (IndexedDB). Use Base offline or sign in to sync selected workspaces across devices. No telemetry. See [account sync setup](docs/SYNC.md) for hosted builds.
 
-**Status:** Phases 1–6 complete (foundation, documents, productivity, personal OS, custom databases, additional modules). Next: Phase 7, connectivity. See [docs/PROGRESS.md](docs/PROGRESS.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
+**Status:** Base 0.7 adds connectivity. Phase 8 covers refinement and distribution. See the [connectivity guide](docs/CONNECTIVITY.md) for setup and release limits, and the [roadmap](docs/ROADMAP.md) for upcoming work.
 
 <p align="center"><img src="docs/screenshots/finance.png" alt="Finance overview" width="860" /></p>
 
@@ -23,6 +23,8 @@ Runs as a desktop app (Tauri 2 + Rust + SQLite) or in the browser (IndexedDB). N
 | **People** | Contacts and organisations, meeting history with note pages, follow-ups, a deal pipeline that turns won deals into projects |
 | **Learning** | Skills, interests and research topics with proficiency levels, roadmaps that generate practice tasks, study sessions, a library of books, courses and more |
 | **Finance** | Accounts, transactions (exact integer money, multi-currency), transfers, budgets, subscriptions, savings goals, net worth history, bank CSV import without duplicates |
+| **Connectivity** | Notion and Obsidian imports, portable ZIPs, two-way single-event calendar sync, scoped local Bridge/MCP, and optional AI drafts |
+| **Memory** | Desktop library for chats, mail, notes, calendar events and social archives, with offline search, source citations and read-only MCP grants. [Formats and setup](docs/MEMORY.md) |
 | **Resources** | Drag-and-drop files (stored once, even if added twice), links, code snippets, research notes, previews, tags and collections |
 | **Insights** | Day to year reports on time, tasks, workload, goals, habits, learning, money and mood — and tracked time against the priorities you intended. No made-up productivity scores |
 
@@ -65,7 +67,7 @@ Go to: `G` then `H` home · `I` inbox · `T` today · `U` upcoming · `P` pages 
 
 ## Privacy
 
-Base makes no network requests unless you add a link preview or a calendar subscription. Data at rest is not encrypted by Base (it relies on your OS and disk encryption); "private" journal entries are hidden, not encrypted. Exchange rates are typed in by you, never fetched. Details in [docs/SECURITY.md](docs/SECURITY.md).
+Link previews, sync and connected integrations use the network when enabled or requested. Base relies on your OS and disk encryption for data at rest. The Memory library and its search index stay on the device. See [security and privacy](docs/SECURITY.md).
 
 ## Docs
 

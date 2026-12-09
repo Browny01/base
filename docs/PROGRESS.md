@@ -110,3 +110,15 @@ Desktop: tray icon (Open, Quick capture, Quit); closing the window hides to the 
 - Reference apps were not inspected live (UI_REFERENCES.md).
 - Modules other than Home/Inbox/Tasks/Pages/Settings are placeholders.
 - Tauri desktop not yet tested on macOS.
+
+## Account sync pilot
+
+Settings → Account & sync supports passwordless sign-in, opt-in workspace sync and downloads, attachments, pausing and conflict resolution. See [setup and pilot limits](SYNC.md).
+
+## Phase 7 · Connectivity
+
+Base 0.7 includes workspace archive round trips, Notion and Obsidian migrations, legacy import reports, optional account sync, Google/CalDAV event editing, scoped MCP access, an AI draft workflow, and optional FX lookups. [Setup and limits](CONNECTIVITY.md).
+
+## Base Memory
+
+The desktop Library previews chat, mailbox, message, notes, social-archive and calendar imports. It can also read Google Calendar and CalDAV calendars already connected in Base and archive new or edited events on demand. It stores records and attachments outside workspace sync, supports offline full-text and optional local Ollama search, and exposes cited excerpts through collection-scoped MCP grants. [Setup and supported formats](MEMORY.md).

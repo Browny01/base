@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { CircleCheck, Lock, Trash2 } from "lucide-react";
 import { Button, Dialog, Switch } from "@/design/ui";
-import { createEvent, deleteOccurrence, editOccurrence, getRecord, patchRecord, type OccurrenceScope } from "@/data/store";
+import { useData, createEvent, deleteOccurrence, editOccurrence, getRecord, patchRecord, type OccurrenceScope } from "@/data/store";
 import { atTime, localDateOf, minutesOfDay } from "@/domain/calendar";
 import { addDays } from "@/domain/dates";
 import type { CalendarEvent, Recurrence } from "@/domain/types";
@@ -12,6 +12,7 @@ import { RepeatPicker } from "./RepeatPicker";
 
 interface Draft {
   id?: string;
+  calendarId?: string | null;
   title: string;
   notes: string;
   allDay: boolean;
@@ -47,7 +48,8 @@ export function openEditEvent(ev: CalendarEvent, occurrence?: { date: string; st
       id: ev.id, title: ev.title, notes: ev.notes, allDay: ev.allDay, date, endDate: ev.allDay ? addDays(date, span) : localDateOf((occurrence?.start ?? ev.start) + (ev.end - ev.start) - 1),
       startMin: minutesOfDay(ev.start), endMin: ev.allDay ? 24 * 60 : minutesOfDay(ev.end) || 24 * 60, recurrence: ev.recurrence, taskId: ev.taskId,
       occurrence: ev.recurrence && occurrence ? occurrence : undefined,
-      readOnly: cal ? cal.name : undefined,
+      calendarId: ev.calendarId,
+      readOnly: cal && (!cal.provider || ev.remote?.readOnly) ? cal.name : undefined,
     },
   });
 }
@@ -59,6 +61,8 @@ const fromTime = (s: string) => {
 };
 
 export function EventDialog() {
+  const calendars = useData((s) => s.tables.calendars);
+  useData((s) => s.versions.calendars);
   const draft = useEventDialog((s) => s.draft);
   const [d, setD] = useState<Draft | null>(draft);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -81,7 +85,7 @@ export function EventDialog() {
     const title = d.title.trim() || "Untitled event";
     const f = fields();
     if (!d.id) {
-      createEvent({ title, notes: d.notes, recurrence: d.recurrence, taskId: d.taskId, ...f });
+      createEvent({ title, notes: d.notes, recurrence: d.recurrence, taskId: d.taskId, calendarId: d.calendarId, ...f });
       return close();
     }
     const ev = getRecord("events", d.id);
@@ -148,6 +152,16 @@ export function EventDialog() {
         }
       >
         <div className="dialog-body event-form">
+          {!d.id && [...calendars.values()].some((calendar) => calendar.provider && !calendar.deletedAt) && (
+            <label className="event-field">
+              Calendar
+              <select className="input" value={d.calendarId ?? ""} onChange={(e) => set({ calendarId: e.target.value || null, recurrence: e.target.value ? null : d.recurrence })}>
+                <option value="">Base</option>
+                {[...calendars.values()].filter((calendar) => calendar.provider && !calendar.deletedAt)
+                  .map((calendar) => <option key={calendar.id} value={calendar.id}>{calendar.name}</option>)}
+              </select>
+            </label>
+          )}
           {ro && <div className="chip event-readonly"><Lock strokeWidth={1.75} /> From “{d.readOnly}” · read-only subscription</div>}
           <input ref={titleRef} className="event-title" placeholder="Event title" value={d.title} aria-label="Event title" readOnly={ro}
             onChange={(e) => set({ title: e.target.value })} onKeyDown={(e) => e.key === "Enter" && !ro && save()} />
@@ -182,7 +196,7 @@ export function EventDialog() {
             </div>
             <div className="event-row">
               <span className="faint">Repeat</span>
-              {ro ? <span>{d.recurrence ? "Repeats" : "Doesn't repeat"}</span> : <RepeatPicker value={d.recurrence} anchor={d.date} onChange={(recurrence) => set({ recurrence })} allowCompletion={false} />}
+              {ro || d.calendarId ? <span>{d.recurrence ? "Repeats" : "Doesn't repeat"}</span> : <RepeatPicker value={d.recurrence} anchor={d.date} onChange={(recurrence) => set({ recurrence })} allowCompletion={false} />}
             </div>
             <textarea className="input event-notes" placeholder="Notes" rows={3} value={d.notes} aria-label="Notes" readOnly={ro} onChange={(e) => set({ notes: e.target.value })} />
           </fieldset>

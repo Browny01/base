@@ -38,10 +38,16 @@ if (isCaptureWindow) {
 } else {
   void initData(createDefaultAdapter()).then(() => {
     startSearchIndex();
+    if (!isTauri() && new URLSearchParams(location.search).has("page")) {
+      void import("./app/pageLinks").then((module) => module.openPageLink()).catch(() => {
+        toast({ title: "Couldn’t open the page link", tone: "danger" });
+      });
+    }
     startReminders();
     startHabitReminders();
     setRecentFilter((r) => r.kind !== "page" || !getRecord("pages", r.id)?.private);
     watchCacheWrites();
+    if (import.meta.env.VITE_SUPABASE_URL) void import("./data/cloudSync").then((m) => m.startCloudSync());
     void import("./modules/calendar/CalendarsPanel").then((m) => m.startCalendarSync());
     if (isTauri()) void listenForDesktopEvents();
     scheduleAutoBackup();

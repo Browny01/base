@@ -1,3 +1,4 @@
+import { WorkspaceMark } from "./WorkspaceMark";
 import { Component, createContext, lazy, Suspense, useContext, useLayoutEffect, useRef, type ReactNode } from "react";
 import { ChevronRight, PanelRight } from "lucide-react";
 import { IconButton } from "@/design/ui";
@@ -10,6 +11,7 @@ import { TasksView } from "@/modules/tasks/Tasks";
 import { InboxView } from "@/modules/inbox/Inbox";
 
 // Heavier or less frequently used views are split into their own chunks.
+const MemoryView = lazy(() => import("@/modules/memory/MemoryView"));
 const SettingsView = lazy(() => import("@/modules/settings/Settings"));
 const PageView = lazy(() => import("@/modules/pages/PageView"));
 const PagesListView = lazy(() => import("@/modules/pages/PagesList"));
@@ -87,6 +89,8 @@ function RouteView({ route, scrollKey }: { route: Route; scrollKey: string }) {
       return <PagesListView scrollKey={scrollKey} />;
     case "page":
       return <PageView id={route.id} scrollKey={scrollKey} />;
+    case "memory":
+      return <MemoryView scrollKey={scrollKey} record={route.record} />;
     case "settings":
       return <SettingsView section={route.section} scrollKey={scrollKey} />;
     case "module":
@@ -182,7 +186,7 @@ export function PaneHeader({ actions, title }: { actions?: ReactNode; title?: Re
     <header className="pane-header">
       <nav className="crumbs" aria-label="Breadcrumb">
         <button className="crumb crumb-ws" onClick={() => navigate({ kind: "home" })}>
-          <span className="ws-mark" style={{ background: ws?.color, width: 14, height: 14, fontSize: 9 }}>{ws?.name.slice(0, 1).toUpperCase()}</span>
+          <WorkspaceMark workspace={ws} small />
           {ws?.name}
         </button>
         {meta.parents.map((p, i) => (

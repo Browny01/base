@@ -9,3 +9,6 @@ src-tauri/gen/
 .env.*
 !.env.example
 .DS_Store
+
+# Local Supabase CLI state
+supabase/.temp/

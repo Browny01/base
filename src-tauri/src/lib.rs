@@ -1,5 +1,10 @@
+mod cloud_session;
 mod db;
 mod net;
+mod legacy;
+mod connectivity;
+mod bridge;
+mod memory;
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use db::{safe_id, Db};
@@ -74,8 +79,10 @@ fn db_list(state: State<DbState>, table: String, workspace_id: String) -> Result
 }
 
 #[tauri::command]
-fn db_put_many(state: State<DbState>, table: String, records: Vec<Value>) -> Result<(), String> {
-    with_db(&state, |db| db.put_many(&table, &records))
+fn db_put_many(app: AppHandle, state: State<DbState>, table: String, records: Vec<Value>) -> Result<(), String> {
+    with_db(&state, |db| db.put_many(&table, &records))?;
+    bridge::record_change(&app, &table, &records);
+    Ok(())
 }
 
 #[tauri::command]
@@ -311,7 +318,34 @@ pub fn run() {
             }
         })
         .manage::<DbState>(Mutex::new(None))
+        .manage(bridge::Bridge::default())
+        .manage(memory::MemoryService::default())
         .invoke_handler(tauri::generate_handler![
+            cloud_session::cloud_session,
+            legacy::legacy_workspace_documents,
+            connectivity::connectivity_save,
+            connectivity::connectivity_forget,
+            connectivity::connectivity_ai,
+            connectivity::connectivity_calendar,
+            bridge::bridge_start,
+            memory::memory_import,
+            memory::memory_search,
+            memory::memory_index_semantic,
+            memory::memory_semantic,
+            memory::memory_thread,
+            memory::memory_file,
+            memory::memory_summary,
+            memory::memory_collection,
+            memory::memory_membership,
+            memory::memory_promote,
+            memory::memory_remove,
+            memory::memory_remove_source,
+            memory::memory_grant,
+            memory::memory_grants,
+            memory::memory_revoke,
+            bridge::bridge_stop,
+            bridge::bridge_status,
+            bridge::bridge_review,
             db_open,
             db_list_workspaces,
             db_put_workspace,

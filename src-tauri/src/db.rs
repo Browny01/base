@@ -316,6 +316,12 @@ impl Db {
         Self::init(conn)
     }
 
+    pub fn open_readonly(path: &Path) -> rusqlite::Result<Self> {
+        let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        conn.busy_timeout(std::time::Duration::from_secs(2))?;
+        Ok(Self { conn })
+    }
+
     #[cfg(test)]
     pub fn open_in_memory() -> rusqlite::Result<Self> {
         Self::init(Connection::open_in_memory()?)
@@ -371,6 +377,29 @@ impl Db {
                 .and_then(|s| serde_json::from_str(&s).map_err(|e| e.to_string()))
         })
         .collect()
+    }
+
+    pub fn bridge_get(&self, table: &str, workspace: &str, id: &str) -> Result<Option<Value>, String> {
+        let table = check_table(table)?;
+        let query = format!("SELECT data FROM {table} WHERE workspace_id=?1 AND id=?2");
+        let data: Option<String> = self.conn.query_row(&query, params![workspace, id], |row| row.get(0))
+            .optional().map_err(|e| e.to_string())?;
+        data.map(|text| serde_json::from_str(&text).map_err(|e| e.to_string())).transpose()
+    }
+
+    pub fn bridge_search(&self, table: &str, workspace: &str, query: &str) -> Result<Vec<Value>, String> {
+        let (table, field) = match table {
+            "tasks" => ("tasks", "notes"),
+            "pages" => ("pages", "content"),
+            _ => return Err("Unsupported Bridge search table.".into()),
+        };
+        let sql = format!("SELECT data FROM {table} WHERE workspace_id=?1 AND deleted_at IS NULL
+            AND COALESCE(json_extract(data,'$.private'), 0)=0
+            AND (instr(lower(json_extract(data,'$.title')),?2)>0 OR instr(lower(json_extract(data,'$.{field}')),?2)>0)
+            ORDER BY updated_at DESC LIMIT 30");
+        let mut statement = self.conn.prepare_cached(&sql).map_err(|e| e.to_string())?;
+        let rows = statement.query_map(params![workspace,query], |row| row.get::<_, String>(0)).map_err(|e| e.to_string())?;
+        rows.map(|row| serde_json::from_str(&row.map_err(|e| e.to_string())?).map_err(|e| e.to_string())).collect()
     }
 
     /// Upserts all records in one transaction.

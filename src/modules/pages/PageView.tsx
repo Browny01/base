@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
-import { Columns2, FilePlus, FileStack, FileX, Hash, History, MoreHorizontal, Pin, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { Columns2, Maximize2, Search, Link2, FilePlus, FileStack, FileX, Hash, History, MoreHorizontal, Pin, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { Button, DropdownMenu, EmptyState, IconButton } from "@/design/ui";
 import { patchRecord, restoreFromTrash, useData, tagsOf, findOrCreateTag, addTag, removeTag, setTemplate, createPageFromTemplate } from "@/data/store";
 import { VersionHistoryDialog } from "./PageExtras";
@@ -8,10 +8,15 @@ import { formatRelativeTime } from "@/domain/dates";
 import { wordCount } from "@/domain/doc";
 import type { Page } from "@/domain/types";
 import { navigate, toggleSplit, useUi, togglePageExpanded } from "@/state/ui";
-import { PaneBody, PaneHeader } from "@/app/shell/Pane";
+import { PaneBody, PaneHeader, usePane } from "@/app/shell/Pane";
 import { deletePage } from "@/app/shell/Sidebar";
 import { newPage } from "@/app/actions";
 import { BlockEditor, type BlockEditorHandle } from "./editor/BlockEditor";
+import { eventToCombo, isOverlayOpen } from "@/app/shortcuts";
+import { PageFindBar } from "./PageFindBar";
+import { isTauri } from "@/data/tauri";
+import { toast } from "@/state/toasts";
+import { pageLink } from "@/app/pageLinks";
 import { JournalBar } from "../journal/JournalBar";
 
 const TITLE_SAVE_DELAY = 350;
@@ -66,6 +71,33 @@ export function DocumentView({ page, scrollKey, extraActions }: { page: Page; sc
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pendingTitle = useRef<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [find, setFind] = useState(0);
+  const [editorInstance, setEditorInstance] = useState<BlockEditorHandle["editor"] | null>(null);
+  const { focused } = usePane();
+  const previousFocus = useRef<HTMLElement | null>(null);
+
+  function openFind() {
+    setFind((current) => current + 1);
+  }
+
+  useEffect(() => {
+    if (!focused) return;
+    function onFind(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || eventToCombo(event) !== "mod+f" || isOverlayOpen()) return;
+      event.preventDefault();
+      if (!find) previousFocus.current = document.activeElement as HTMLElement | null;
+      openFind();
+    }
+    window.addEventListener("keydown", onFind);
+    return () => window.removeEventListener("keydown", onFind);
+  }, [focused, find]);
+
+  function closeFind() {
+    setFind(0);
+    if (previousFocus.current?.isConnected) previousFocus.current.focus({ preventScroll: true });
+    else editor.current?.editor.view.focus();
+    previousFocus.current = null;
+  }
 
   const flushTitle = () => {
     clearTimeout(timer.current);
@@ -79,7 +111,19 @@ export function DocumentView({ page, scrollKey, extraActions }: { page: Page; sc
   useEffect(() => {
     if (pendingTitle.current === null && document.activeElement !== titleRef.current) setTitle(page.title);
   }, [page.title]);
-  useLayoutEffect(() => autosize(titleRef.current), [title]);
+  useLayoutEffect(() => {
+    const element = titleRef.current;
+    if (!element) return;
+    autosize(element);
+    let width = element.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (element.clientWidth === width) return;
+      width = element.clientWidth;
+      autosize(element);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [title]);
 
   useEffect(() => {
     if (!page.title && !page.content) titleRef.current?.focus();
@@ -111,6 +155,14 @@ export function DocumentView({ page, scrollKey, extraActions }: { page: Page; sc
                   if (!useUi.getState().panes.secondary) toggleSplit();
                   navigate({ kind: "page", id }, { pane: "secondary" });
                 } },
+                ...(!page.private && !isTauri() ? [{ label: "Copy page link", icon: Link2, onSelect: () => {
+                  void navigator.clipboard.writeText(pageLink(page.workspaceId, id))
+                    .then(() => toast({ title: "Page link copied" }))
+                    .catch(() => toast({ title: "Clipboard unavailable", tone: "danger" }));
+                } }] : []),
+                { label: "Find in page", icon: Search, onSelect: openFind },
+                { label: "Full width", icon: Maximize2, checked: page.fullWidth, onSelect: () =>
+                  patchRecord("pages", id, { fullWidth: !page.fullWidth }, "Change page width") },
                 { label: "Version history", icon: History, onSelect: () => setHistoryOpen(true) },
                 { label: page.isTemplate ? "Stop using as template" : "Use as template", icon: FileStack, onSelect: () => setTemplate(id, !page.isTemplate) },
                 ...(page.isTemplate
@@ -127,7 +179,8 @@ export function DocumentView({ page, scrollKey, extraActions }: { page: Page; sc
         }
       />
       <PaneBody scrollKey={scrollKey} className="doc-scroll">
-        <article className="doc">
+        {find > 0 && <PageFindBar editor={editorInstance} focusRequest={find} close={closeFind} />}
+        <article className="doc" data-full-width={page.fullWidth || undefined}>
           <textarea
             ref={titleRef}
             className="doc-title"
@@ -159,7 +212,7 @@ export function DocumentView({ page, scrollKey, extraActions }: { page: Page; sc
           {page.isTemplate && <div className="template-banner">Template · insert it from the / menu, or use “New page from this template”</div>}
           <BlockEditor
             pageId={id}
-            onReady={(h) => (editor.current = h)}
+            onReady={(h) => { editor.current = h; setEditorInstance(h.editor); }}
             onArrowUpAtStart={() => {
               const el = titleRef.current;
               el?.focus();

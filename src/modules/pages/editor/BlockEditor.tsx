@@ -8,8 +8,10 @@ import { Details, DetailsContent, DetailsSummary } from "@tiptap/extension-detai
 import { Placeholder } from "@tiptap/extensions";
 import { Bold, Code, Italic, Link2, Strikethrough, Unlink } from "lucide-react";
 import { NodeSelection } from "@tiptap/pm/state";
+import { navigate } from "@/state/ui";
 import { savePageDoc, useData, ensurePageDoc } from "@/data/store";
 import type { DocNode } from "@/domain/types";
+import { PageFindExtension } from "./PageFind";
 import { WikiLink } from "./WikiLink";
 import { Callout } from "./Callout";
 import { AttachmentImage } from "./AttachmentImage";
@@ -28,6 +30,7 @@ import "./editor.css";
 const SAVE_DELAY = 400;
 
 export interface BlockEditorHandle {
+  editor: Editor;
   focusStart: () => void;
   /** Appends blocks at the end of the document; they save like typed content. */
   append: (nodes: DocNode[]) => void;
@@ -67,9 +70,10 @@ export function BlockEditor({
     extensions: [
       StarterKit.configure({
         heading: { levels: [1, 2, 3] },
-        link: { openOnClick: false, autolink: true, defaultProtocol: "https" },
+        link: { openOnClick: false, autolink: true, defaultProtocol: "https", protocols: ["base-memory"] },
         dropcursor: { color: "var(--accent)", width: 2 },
       }),
+      PageFindExtension,
       TaskList,
       TaskItem.configure({ nested: true }),
       TableKit.configure({ table: { resizable: false } }),
@@ -107,7 +111,9 @@ export function BlockEditor({
       handleClick: (_view, _pos, event) => {
         const a = (event.target as HTMLElement).closest("a[href]") as HTMLAnchorElement | null;
         if (a && (event.metaKey || event.ctrlKey)) {
-          window.open(a.href, "_blank", "noopener,noreferrer");
+          const target = a.getAttribute("href")?.match(/^base-memory:([0-9a-f]{32}|[0-9a-f]{64})$/);
+          if (target) navigate({ kind: "memory", record: target[1] });
+          else if (/^https?:|^mailto:/i.test(a.href)) window.open(a.href, "_blank", "noopener,noreferrer");
           return true;
         }
         return false;
@@ -156,6 +162,7 @@ export function BlockEditor({
     if (!editor) return;
     // Focus synchronously: TipTap's focus() defers a frame, and keys typed in between would land in the title.
     onReady?.({
+      editor,
       focusStart: () => {
         editor.commands.setTextSelection(1);
         editor.view.focus();

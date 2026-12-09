@@ -25,6 +25,8 @@ export interface Workspace {
   finance?: { baseCurrency: string; rates: Record<string, string> };
   /** Phase 6: intended share of tracked time per key (`project:<id>`, `area:<id>`, `goal:<id>`, `skill:<id>`), in percent; and which Insights cards are shown. */
   insights?: { priorities: Record<string, number>; hidden: string[] };
+  /** Small PNG used for the workspace mark. */
+  iconImage?: string | null;
   /** Hex colour used for the workspace mark. */
   color: string;
   sortKey: number;
@@ -93,6 +95,7 @@ export interface Page extends EntityBase {
   content: string;
   parentId: Id | null;
   pinned: boolean;
+  fullWidth?: boolean;
   sortKey: number;
   // Phase 2.5 / 3 (optional: older records don't have them)
   /** Set for daily notes: one page per local date. */
@@ -207,10 +210,12 @@ export interface CalendarEvent extends EntityBase {
   /** Set on a single edited occurrence that was split off a series. */
   seriesId?: Id | null;
   originalDate?: LocalDate | null;
+  remote?: { key: string; revision: string; fingerprint: string; readOnly: boolean };
 }
 
 /** An overlay calendar: your own (no url) or a read-only ICS subscription. */
 export interface ExternalCalendar extends EntityBase {
+  provider?: "google" | "caldav";
   name: string;
   color: string;
   url: string | null;

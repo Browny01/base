@@ -29,8 +29,8 @@ A modular monolith: one TypeScript codebase renders both the web app and the Tau
 | Search engine | `src/domain/fuzzy.ts` (titles), `src/domain/search.ts` + `src/data/search.worker.ts` (full text) | Phase 2 ✓ |
 | Relationship engine | `relations` table; link diffing in `savePageDoc` | Phase 2 ✓ (links, tags) |
 | Analytics engine | — | Phase 6 |
-| Sync engine | — | Phase 7 |
-| Integration layer (API, MCP, Bridge) | — | Phase 7 |
+| Sync engine | Optional Supabase Auth, Postgres and Storage | Revision-checked offline workspace sync |
+| Integration layer (API, MCP, Bridge) | Tauri commands and optional loopback service | Provider credentials in macOS Keychain, scoped local access |
 | Platform adapters | `src/data/{idb,tauri,memory}.ts` | Phase 1 ✓ |
 | Native services | `src-tauri/` | DB, backup files, single-instance `--capture`, global shortcut |
 | Editor | `src/modules/pages/editor/` | TipTap 3; custom nodes: wikiLink, callout, attachment image; slash + link suggestions; drag handle |
@@ -50,7 +50,7 @@ Failure handling: a failed write shows a toast and logs; the in-memory state is 
 
 ## Navigation model
 
-No URL router. Each **tab** holds its own history stack of typed `Route`s (`src/app/routes.ts`). Up to two **panes** (split view) each show a tab. This mirrors desktop apps, preserves per-tab back/forward and keeps navigation synchronous. Deep links / URLs are a Phase 7 concern (web sharing).
+No URL router. Each **tab** holds its own history stack of typed `Route`s (`src/app/routes.ts`). Up to two **panes** (split view) each show a tab. This mirrors desktop apps, preserves per-tab back/forward and keeps navigation synchronous. Web page links resolve after hydration when the workspace is available locally.
 
 ## Technology choices
 
