@@ -106,4 +106,12 @@ Short ADRs. Newest last. Change a decision by adding a new entry that supersedes
 
 **D-053 · Database Person values stay names, matched to People by exact name.** No migration of existing values; matching names become links and the picker suggests contacts and can add one. Renaming a contact doesn't rewrite old values.
 
+**D-054 · Desktop TLS uses rustls with aws-lc-rs and hybrid X25519MLKEM768.** reqwest is built with `rustls-tls-manual-roots-no-provider` and `net.rs` supplies the `ClientConfig` (aws-lc-rs provider, `prefer-post-quantum`, bundled WebPKI roots). Servers without ML-KEM still negotiate X25519/P-256, so nothing breaks; a unit test asserts the group order and an ignored live test checks a real handshake. Cost: aws-lc-sys compiles C (cmake + a C compiler on build machines). ring left the tree.
+
+**D-055 · Fetches may not hop from public to private addresses.** A connect-time DNS resolver filter plus a literal-IP redirect check apply unless the address the user typed was itself private (LAN calendars keep working). Image URLs taken from fetched pages are always public-only.
+
+**D-056 · No cryptography is added for its own sake.** The app has no tokens, signatures or encrypted storage, so there is nothing to migrate to ML-DSA/ML-KEM except TLS key exchange. Encryption at rest is a feature decision (key management, recovery, migration of existing data), recorded as a recommendation in SECURITY.md rather than shipped in a hardening pass.
+
+**D-057 · External links go through `openExternal`** (`http(s)` only). The web build gets a CSP meta tag with the inline theme script allowed by hash.
+
 **D-013 · Example workspaces are not seeded.** First run creates one "Personal" workspace with a welcome page and three starter tasks. Business workspaces (Systemly, Bridge, …) are created by the user.

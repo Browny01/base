@@ -7,6 +7,7 @@ import type { Resource } from "@/domain/types";
 import { navigate, openTab } from "@/state/ui";
 import { toast } from "@/state/toasts";
 import { PaneBody, PaneHeader, usePane } from "@/app/shell/Pane";
+import { openExternal } from "@/data/platform";
 import { useNewShortcut } from "../common/ui6";
 import { download, formatBytes, kindLabel, resourceIcon, Thumb } from "./resourceUi";
 import "../common/modules.css";
@@ -186,7 +187,7 @@ const hostOf = (u: string) => {
 function menu(r: Resource) {
   return [
     { label: "Open in new tab", onSelect: () => openTab({ kind: "resource", id: r.id }) },
-    ...(r.kind === "link" ? [{ label: "Open link", onSelect: () => window.open(r.url, "_blank", "noopener,noreferrer") }] : []),
+    ...(r.kind === "link" ? [{ label: "Open link", onSelect: () => openExternal(r.url) }] : []),
     ...(r.kind === "file" && r.attachmentId ? [{ label: "Download", onSelect: () => void download(r) }] : []),
     { label: r.starred ? "Unstar" : "Star", icon: Star, onSelect: () => patchRecord("resources", r.id, { starred: !r.starred }, r.starred ? "Unstar" : "Star") },
     { type: "separator" as const },

@@ -107,4 +107,18 @@ export function youtubeStart(url: string): number {
   }
 }
 
+/**
+ * The normalised URL if `url` is an absolute http(s) address, else null. Every place that
+ * opens a stored or typed link outside the app goes through this (`javascript:`, `data:`,
+ * `file:` and friends must never reach `window.open`).
+ */
+export function externalHttpUrl(url: string): string | null {
+  try {
+    const u = new URL(url.trim());
+    return u.protocol === "http:" || u.protocol === "https:" ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
 export const isHttpUrl = (s: string) => /^https?:\/\/[^\s]+$/i.test(s.trim());
