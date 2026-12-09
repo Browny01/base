@@ -22,6 +22,7 @@ import { SyncedBlock } from "./SyncedBlock";
 import { DatabaseEmbed } from "./DatabaseEmbed";
 import { MathDialog, editMath } from "./MathDialog";
 import { Mathematics } from "@tiptap/extension-mathematics";
+import { openExternal } from "@/data/platform";
 import "katex/dist/katex.min.css";
 import "./editor.css";
 
@@ -107,7 +108,7 @@ export function BlockEditor({
       handleClick: (_view, _pos, event) => {
         const a = (event.target as HTMLElement).closest("a[href]") as HTMLAnchorElement | null;
         if (a && (event.metaKey || event.ctrlKey)) {
-          window.open(a.href, "_blank", "noopener,noreferrer");
+          openExternal(a.href);
           return true;
         }
         return false;

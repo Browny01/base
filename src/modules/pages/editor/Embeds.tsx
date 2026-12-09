@@ -4,7 +4,7 @@ import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tip
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { ExternalLink, Globe, Link2, Play, RefreshCw } from "lucide-react";
 import { attachmentUrl } from "@/data/store";
-import { canFetchAnySite } from "@/data/platform";
+import { canFetchAnySite, openExternal } from "@/data/platform";
 import { hostOf, isHttpUrl, youtubeId, youtubeStart } from "@/domain/linkPreview";
 import { fallbackTitle, loadBookmark, loadYoutube } from "./embedFetch";
 
@@ -16,8 +16,6 @@ function useAttachment(src: string | null | undefined) {
   }, [src]);
   return url;
 }
-
-const openExternal = (url: string) => window.open(url, "_blank", "noopener,noreferrer");
 
 // ---------------------------------------------------------------------------
 // Bookmark

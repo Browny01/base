@@ -6,7 +6,7 @@ use super::model::webhook_key;
 use super::outbound::{self, Purpose};
 use super::secrets::random_hex;
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
-use ring::hmac;
+use aws_lc_rs::hmac;
 
 pub struct Signed {
     pub id: String,

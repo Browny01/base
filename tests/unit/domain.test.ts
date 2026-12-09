@@ -46,3 +46,14 @@ describe("ids", () => {
     expect(new Set(Array.from({ length: 1000 }, () => newId())).size).toBe(1000);
   });
 });
+
+describe("externalHttpUrl", () => {
+  it("only lets http(s) addresses through", async () => {
+    const { externalHttpUrl } = await import("@/domain/linkPreview");
+    expect(externalHttpUrl(" https://example.com/a?b=1 ")).toBe("https://example.com/a?b=1");
+    expect(externalHttpUrl("http://localhost:3000")).toBe("http://localhost:3000/");
+    for (const bad of ["javascript:alert(1)", "JaVaScRiPt:alert(1)", "data:text/html,<script>1</script>", "file:///etc/passwd", "blob:https://x/y", "mailto:a@b.c", "//evil.com", "example.com", ""]) {
+      expect(externalHttpUrl(bad), bad).toBeNull();
+    }
+  });
+});

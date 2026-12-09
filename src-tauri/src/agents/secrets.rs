@@ -5,7 +5,7 @@
 //! the user can read (0600, in a 0700 directory on Unix). Nothing here is ever
 //! logged.
 
-use ring::rand::{SecureRandom, SystemRandom};
+use aws_lc_rs::rand::{SecureRandom, SystemRandom};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use subtle::ConstantTimeEq;

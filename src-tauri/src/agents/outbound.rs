@@ -129,10 +129,12 @@ pub async fn resolve_checked(u: &reqwest::Url, purpose: Purpose) -> Result<Socke
 }
 
 /// A client pinned to the checked address, with no redirects and a short timeout.
+/// TLS uses the same rustls config as `net.rs` (aws-lc-rs, hybrid X25519MLKEM768).
 pub async fn client(u: &reqwest::Url, purpose: Purpose) -> Result<reqwest::Client, String> {
     let addr = resolve_checked(u, purpose).await?;
     let host = u.host_str().ok_or("URL has no host")?;
     reqwest::Client::builder()
+        .use_preconfigured_tls(crate::net::tls_config()?)
         .timeout(Duration::from_secs(10))
         .connect_timeout(Duration::from_secs(4))
         .redirect(reqwest::redirect::Policy::none())
